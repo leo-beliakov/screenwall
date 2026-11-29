@@ -1,0 +1,544 @@
+/* Plain black and white, light only, in the system font. No colour anywhere in stage 1. */
+
+:root {
+  --text: #111;
+  --text-quiet: #6b6b6b;
+  --text-faded: #aaa;
+  --line: #e2e2e2;
+  --box: #f2f2f2;
+  --box-strong: #e6e6e6;
+  --picture-outline: rgba(0, 0, 0, 0.14);
+  --canvas-padding: 32px;
+  --group-padding: 24px;
+  --picture-gap: 24px;
+  --pinned-text-width: 68ch;
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  background: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #fff;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+code,
+pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Buttons and fields */
+
+.button {
+  font: inherit;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--text);
+  border-radius: 6px;
+  padding: 5px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.button:hover {
+  background: var(--box);
+}
+
+.button.primary {
+  background: var(--text);
+  color: #fff;
+}
+
+.button.primary:hover {
+  background: #333;
+}
+
+.button.quiet {
+  border-color: transparent;
+  color: var(--text-quiet);
+}
+
+.button.quiet:hover {
+  color: var(--text);
+  background: var(--box);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  padding: 5px 10px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+}
+
+.hint {
+  color: var(--text-quiet);
+}
+
+.problem {
+  margin: 16px 0 0;
+}
+
+/* Start screen */
+
+.start {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 80px 24px;
+}
+
+.folder-form {
+  display: flex;
+  gap: 8px;
+}
+
+.recent {
+  margin-top: 40px;
+}
+
+.recent-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-quiet);
+  margin: 0 0 8px;
+}
+
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.recent-link {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  padding: 10px 8px;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+a.recent-link:hover {
+  background: var(--box);
+}
+
+.recent-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-folder {
+  grid-column: 1;
+  color: var(--text-quiet);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-time {
+  grid-row: 1;
+  grid-column: 2;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.recent-item.missing .recent-link,
+.recent-item.missing .recent-folder,
+.recent-item.missing .recent-time {
+  color: var(--text-faded);
+}
+
+/* Project: pages on the left, the canvas on the right */
+
+.project {
+  display: flex;
+  height: 100%;
+}
+
+.sidebar {
+  flex: none;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 12px 16px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.project-name {
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.project-name:hover {
+  background: var(--box);
+}
+
+.page-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.page-link {
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.page-link:hover {
+  background: var(--box);
+}
+
+.page-link[aria-current='page'] {
+  background: var(--box-strong);
+  font-weight: 600;
+}
+
+.size-control {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.size-heading {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-quiet);
+}
+
+.size-control input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--text);
+}
+
+.canvas {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.canvas.plain {
+  padding: var(--canvas-padding);
+}
+
+.canvas.plain > p {
+  margin-top: 0;
+}
+
+/* The canvas is as wide as the longest row; every group box stretches to that width, so rows line up. */
+.canvas-content {
+  width: max-content;
+  min-width: 100%;
+  padding: var(--canvas-padding) var(--canvas-padding) 64px;
+}
+
+/* Text stays at the left edge when you scroll right; only the rows of pictures move sideways. */
+.pinned {
+  position: sticky;
+  left: var(--canvas-padding);
+  width: max-content;
+  max-width: min(var(--pinned-text-width), calc(var(--canvas-width, 100vw) - 2 * var(--canvas-padding)));
+}
+
+.group .pinned {
+  left: calc(var(--canvas-padding) + var(--group-padding));
+  max-width: min(
+    var(--pinned-text-width),
+    calc(var(--canvas-width, 100vw) - 2 * (var(--canvas-padding) + var(--group-padding)))
+  );
+}
+
+.page-title {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.made {
+  margin: 2px 0 0;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.page-header .note {
+  margin-top: 12px;
+}
+
+.quiet-line {
+  margin: 0;
+  color: var(--text-quiet);
+}
+
+.page-header + .quiet-line {
+  margin-top: 24px;
+}
+
+.group {
+  margin-top: 24px;
+  padding: 16px var(--group-padding) var(--group-padding);
+  background: var(--box);
+  border-radius: 6px;
+}
+
+.group.loose {
+  padding-top: var(--group-padding);
+}
+
+.group-header {
+  margin-bottom: 14px;
+}
+
+.group-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.group-header .note {
+  margin-top: 4px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--picture-gap);
+}
+
+.picture {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+  cursor: zoom-in;
+}
+
+/* The label is never wider than its picture: long ones are cut short with "…" and shown whole on hover. */
+.picture-label {
+  width: 0;
+  min-width: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picture img {
+  display: block;
+  background: #fff;
+  outline: 1px solid var(--picture-outline);
+}
+
+.skipped {
+  margin: 24px 0 0;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+/* Notes: short markdown */
+
+.note > :first-child {
+  margin-top: 0;
+}
+
+.note > :last-child {
+  margin-bottom: 0;
+}
+
+.note p,
+.note ul,
+.note ol {
+  margin: 0.4em 0;
+}
+
+.note ul,
+.note ol {
+  padding-left: 1.3em;
+}
+
+.note code {
+  font-size: 0.92em;
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.note pre {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 8px 10px;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.note pre code {
+  background: none;
+  padding: 0;
+}
+
+/* Empty project */
+
+.empty-project {
+  max-width: 640px;
+}
+
+.layout-example {
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--box);
+  padding: 14px 16px;
+  border-radius: 6px;
+  margin: 20px 0 24px;
+  overflow-x: auto;
+}
+
+.layout-comment {
+  color: var(--text-quiet);
+}
+
+.agent-sentence {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+.agent-sentence p {
+  flex: 1;
+  margin: 0;
+}
+
+/* Large view */
+
+.large-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  cursor: zoom-out;
+}
+
+.large-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.large-title {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.large-title strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.large-stage {
+  flex: 1;
+  min-height: 0;
+  margin: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.large-picture {
+  display: block;
+  background: #fff;
+  outline: 1px solid var(--picture-outline);
+  cursor: default;
+}
+
+.large-picture.unknown-size {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.large-missing {
+  margin: auto;
+  color: var(--text-quiet);
+}
+
+/* Messages */
+
+.screen-problem {
+  padding: var(--canvas-padding);
+  color: var(--text-quiet);
+}
+
+.connection-problem {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 20;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--text);
+  color: #fff;
+}

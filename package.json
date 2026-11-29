@@ -1,0 +1,36 @@
+{
+  "name": "screenwall",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shows an app's screens side by side in the browser, from a folder of pictures the app makes itself.",
+  "type": "module",
+  "bin": {
+    "screenwall": "bin/screenwall.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "demo": "node examples/make-demo.ts",
+    "mac-app": "bash mac/make-app.sh"
+  },
+  "dependencies": {
+    "markdown-it": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
