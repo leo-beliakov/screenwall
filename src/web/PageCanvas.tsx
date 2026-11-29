@@ -69,6 +69,11 @@ export function pictureAddress(project: ProjectData, page: Page, group: Group | 
     : addressOf(project.slug, page.slug, group.slug, picture.slug)
 }
 
+/** The picture's tile on the open page, found by the address it links to; null if the page doesn't show it. */
+export function findPictureTile(address: string): HTMLElement | null {
+  return document.querySelector(`a.picture[href="${CSS.escape(address)}"]`)
+}
+
 function PictureRow(props: { project: ProjectData; page: Page; group: Group | null; pictures: Picture[]; scale: number }) {
   // What the row's scroll position is remembered by. "group/" keeps a group called "loose" apart from the loose pictures.
   const rowName = props.group === null ? 'loose' : `group/${props.group.slug}`

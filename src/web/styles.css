@@ -434,6 +434,7 @@ a.recent-link:hover {
   padding: 4px var(--group-padding) 12px;
 }
 
+/* Scrolled into sight as the large view closes, a picture keeps a margin, so the edge of its row stays visible. */
 .picture {
   flex: none;
   display: flex;
@@ -442,6 +443,7 @@ a.recent-link:hover {
   color: inherit;
   text-decoration: none;
   cursor: zoom-in;
+  scroll-margin: 16px 24px;
 }
 
 /* The label is never wider than its picture: long ones are cut short with "…" and shown whole on hover. */
@@ -542,7 +544,8 @@ a.recent-link:hover {
   margin: 0;
 }
 
-/* Large view */
+/* Large view: a picture over the page, which stays visible behind a dark veil. The veil is the one dark surface in
+   Screenwall, so the picture reads as lying on top of the page rather than as a page of its own. */
 
 .large-view {
   position: fixed;
@@ -550,46 +553,110 @@ a.recent-link:hover {
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  color: #fff;
   cursor: zoom-out;
 }
 
+.large-view:focus {
+  outline: none;
+}
+
+.large-view :focus-visible {
+  outline-color: #fff;
+}
+
+.large-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(17, 17, 17, 0.86);
+  backdrop-filter: blur(6px);
+}
+
 .large-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 14px 16px 10px 24px;
 }
 
 .large-title {
   margin: 0;
   min-width: 0;
-  color: var(--text-quiet);
+  color: rgba(255, 255, 255, 0.6);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .large-title strong {
-  color: var(--text);
+  color: #fff;
   font-weight: 600;
 }
 
+.large-count {
+  margin-left: 12px;
+  color: rgba(255, 255, 255, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+.large-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.large-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  color: #fff;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  padding: 5px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.large-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+/* Close is the one white button, so the way back is the first thing you see. */
+.large-close {
+  padding-left: 10px;
+  color: var(--text);
+  background: #fff;
+  border-color: #fff;
+  font-weight: 600;
+}
+
+.large-close:hover {
+  background: #e6e6e6;
+  border-color: #e6e6e6;
+}
+
+/* The side margins leave room for the step buttons. */
 .large-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
-  margin: 24px;
+  margin: 8px 92px 32px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+/* It grows from its top left corner, so the flight from its tile is a plain move and scale. */
 .large-picture {
   display: block;
   background: #fff;
-  outline: 1px solid var(--picture-outline);
+  outline: 1px solid rgba(255, 255, 255, 0.12);
+  transform-origin: 0 0;
   cursor: default;
 }
 
@@ -598,9 +665,38 @@ a.recent-link:hover {
   max-height: 100%;
 }
 
+.large-step {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+}
+
+.large-step:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.large-step.previous {
+  left: 20px;
+}
+
+.large-step.next {
+  right: 20px;
+}
+
 .large-missing {
+  position: relative;
   margin: auto;
-  color: var(--text-quiet);
+  color: rgba(255, 255, 255, 0.7);
 }
 
 /* Messages */

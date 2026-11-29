@@ -122,7 +122,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 - Pictures get a thin outline, so white screens don't blend into the box. No shadows, no phone frames.
 - Pictures line up along their top edge, with the same gap between each.
 - An empty group shows its box with "No pictures yet". An empty page shows "No pictures on this page yet".
-- Plain black and white, light only, in the system font. No color anywhere in stage 1.
+- Plain black and white, light only, in the system font. No color anywhere in stage 1. The one dark surface is the
+  veil behind a picture open large.
 
 ### Size
 
@@ -149,10 +150,15 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 ### Large view
 
-- Clicking a picture opens it large over the page, as big as fits the window, with its label, group and page above it.
-- The left and right arrow keys step to the previous and next picture in reading order: along the row, then on to the
-  next group.
-- Esc, or a click outside the picture, closes it.
+- Clicking a picture opens it large over the page, as big as fits the window, with its label, group and page above it,
+  and where it is on the page, like "3 of 12".
+- The page stays visible behind a dark veil, so the picture reads as lying on top of the page, not as a page of its
+  own. The veil is the one dark surface in Screenwall.
+- The picture grows out of its place on the page as it opens and shrinks back into it as it closes.
+- A Close button, a click anywhere but the picture, or Esc closes it. After stepping to other pictures, closing lands
+  on the last one shown, scrolling the page to it if needed.
+- Buttons at the left and right edges, and the left and right arrow keys, step to the previous and next picture in
+  reading order: along the row, then on to the next group.
 - A "Copy path" button copies the picture's file path from the folder you opened, like
   `screenwall/1_current/3_settings/2_password_set.png`, so an agent working in that repo can open it. When the folder
   you opened is the pictures folder itself, it copies the full path.
