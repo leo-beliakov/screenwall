@@ -9,6 +9,8 @@ export function Link(props: {
   title?: string
   current?: boolean
   state?: HistoryState
+  role?: string
+  onClick?: () => void
   children: ReactNode
 }) {
   return (
@@ -16,8 +18,10 @@ export function Link(props: {
       href={props.to}
       className={props.className}
       title={props.title}
+      role={props.role}
       aria-current={props.current ? 'page' : undefined}
       onClick={(event) => {
+        props.onClick?.()
         if (!isPlainLeftClick(event)) return
         event.preventDefault()
         navigate(props.to, { state: props.state })

@@ -7,6 +7,7 @@ import { LargeView } from './LargeView.tsx'
 import { Link } from './Link.tsx'
 import { PageCanvas } from './PageCanvas.tsx'
 import { MAX_SIZE, MIN_SIZE, usePictureSize, usePinch, useZoomAnchor } from './pictureSize.ts'
+import { ProjectMenu } from './ProjectMenu.tsx'
 import { addressOf, navigate } from './router.ts'
 import type { ProjectRoute } from './router.ts'
 
@@ -58,7 +59,7 @@ function ProjectView({ project, route, problem }: { project: ProjectData; route:
   return (
     <div className="project">
       <aside className="sidebar">
-        <ProjectName project={project} />
+        <ProjectMenu project={project} />
         {project.pages.length > 1 && <PageList project={project} currentPage={page} />}
         <SizeSlider size={size} onChange={changeSizeWithSlider} />
       </aside>
@@ -136,18 +137,10 @@ function ProjectWithoutPages({ project, children }: { project: ProjectData; chil
   return (
     <div className="project">
       <aside className="sidebar">
-        <ProjectName project={project} />
+        <ProjectMenu project={project} />
       </aside>
       <main className="canvas plain">{children}</main>
     </div>
-  )
-}
-
-function ProjectName({ project }: { project: ProjectData }) {
-  return (
-    <Link to="/" className="project-name" title="Back to the start screen">
-      {project.name}
-    </Link>
   )
 }
 

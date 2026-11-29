@@ -92,8 +92,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 ### Layout
 
-- On the left: the project's name (click it to go back to the start screen) and the list of pages below it, the open
-  one highlighted, Unsorted last. With only one page, the list is hidden.
+- On the left: the project's name, which opens the project menu, and the list of pages below it, the open one
+  highlighted, Unsorted last. With only one page, the list is hidden.
 - The rest of the window is a canvas that scrolls down and to the right. On a trackpad, two-finger scrolling moves both
   ways.
 - At the top of the canvas: the page's name, "Made 5 minutes ago" under it, then the page's note if it has one.
@@ -102,6 +102,15 @@ iPhone in another), and an agent can open exactly the page it just made.
 - Text stays at the left edge when you scroll right: the page's name, time and note, and each group's name and note.
   Only the rows of pictures move sideways.
 - At the bottom: the box with no name for loose pictures, then the line about skipped pictures, if there are any.
+
+### Project menu
+
+- Clicking the project's name, or pressing the down arrow on it, opens a menu under it: the recent projects, newest
+  first, with a tick by the open one, then All projects, which goes to the start screen, and Open folder.
+- Choosing a project opens it straight away, without the start screen. Cmd-click opens it in a new tab, to keep two
+  projects side by side.
+- A recent project whose folder is gone shows greyed out, as on the start screen.
+- The arrow keys move through the menu. Escape, a click anywhere else, or choosing something closes it.
 
 ### Groups
 

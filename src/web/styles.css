@@ -204,17 +204,98 @@ a.recent-link:hover {
   overflow-y: auto;
 }
 
-.project-name {
+/* The project's name opens the project menu, which lies over the page list below it. */
+.project-menu {
+  position: relative;
+}
+
+.project-menu-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font: inherit;
   font-size: 15px;
   font-weight: 600;
-  text-decoration: none;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: none;
   padding: 4px 8px;
   border-radius: 6px;
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
 
-.project-name:hover {
+.project-menu-button:hover,
+.project-menu-button[aria-expanded='true'] {
   background: var(--box);
+}
+
+.project-menu-chevron {
+  flex: none;
+  color: var(--text-quiet);
+}
+
+.project-menu-items {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.project-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.project-menu-item:hover,
+.project-menu-item:focus-visible {
+  background: var(--box);
+  outline: none;
+}
+
+.project-menu-item.missing {
+  color: var(--text-faded);
+  cursor: default;
+}
+
+.project-menu-item.missing:hover {
+  background: none;
+}
+
+.project-menu-check {
+  flex: none;
+  visibility: hidden;
+}
+
+.project-menu-item[aria-current='page'] .project-menu-check {
+  visibility: visible;
+}
+
+.project-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
 }
 
 .page-list {
