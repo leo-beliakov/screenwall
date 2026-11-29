@@ -12,14 +12,15 @@ const PINCH_SPEED = 0.01
 const LARGEST_PINCH_STEP = 25
 
 type ZoomAnchor = {
-  x: number
   y: number
   scaleBefore: number
   row: Element | null
   rowTop: number
-  picture: Element | null
-  pictureLeft: number
+  pictures: PictureAnchor[]
 }
+
+// In one row, the picture that stays put sideways, and the point it grows away from or shrinks towards.
+type PictureAnchor = { row: Element; picture: Element; x: number; pictureLeft: number }
 
 /** The project's picture size in percent; saved for the project shortly after it stops changing, or on leaving. */
 export function usePictureSize(projectSlug: string, savedSize: number): [number, (change: (size: number) => number) => void] {
@@ -104,8 +105,8 @@ export function usePinch(onPinch: (factor: number, clientX: number, clientY: num
 }
 
 /**
- * Keeps the picture under the pointer (or the top-left corner, for the slider) in place when the scale changes.
- * Call the returned function just before changing the scale.
+ * Keeps the picture under the pointer (or the top-left corner, for the slider) in place when the scale changes, and
+ * the picture at the start of every other row. Call the returned function just before changing the scale.
  */
 export function useZoomAnchor(canvasRef: RefObject<HTMLElement | null>, scale: number): (clientX?: number, clientY?: number) => void {
   const renderedScale = useRef(scale)
@@ -132,23 +133,25 @@ export function useZoomAnchor(canvasRef: RefObject<HTMLElement | null>, scale: n
 
 function measureAnchor(canvas: HTMLElement, scale: number, clientX?: number, clientY?: number): ZoomAnchor {
   const box = canvas.getBoundingClientRect()
-  const x = clientX === undefined ? 0 : clientX - box.left
   const y = clientY === undefined ? 0 : clientY - box.top
   const row = findRowAt(canvas, box.top + y)
-  const picture = row ? findLastPictureStartingBefore(row, box.left + x) : null
-  return {
-    x,
-    y,
-    scaleBefore: scale,
-    row,
-    rowTop: row ? picturesTopIn(row, box) : 0,
-    picture,
-    pictureLeft: picture ? picture.getBoundingClientRect().left - box.left : 0,
-  }
+  const rows = Array.from(canvas.querySelectorAll('.row'))
+  const pictures = rows.map((eachRow) => measurePictureAnchor(eachRow, clientX, clientY)).filter((anchor) => anchor !== null)
+  return { y, scaleBefore: scale, row, rowTop: row ? picturesTopIn(row, box) : 0, pictures }
 }
 
-// Rows grow from their top edge and pictures from their left edge, so scrolling by how far the anchor point moved
-// puts it back under the pointer.
+// The row under the pointer keeps the picture under the pointer in place; every other row keeps the picture at its left
+// edge, so each row goes on showing what it showed.
+function measurePictureAnchor(row: Element, clientX?: number, clientY?: number): PictureAnchor | null {
+  const rowBox = row.getBoundingClientRect()
+  const rowIsUnderPointer = clientX !== undefined && clientY !== undefined && rowBox.top <= clientY && clientY < rowBox.bottom
+  const x = rowIsUnderPointer ? clientX : rowBox.left
+  const picture = findLastPictureStartingBefore(row, x)
+  return picture ? { row, picture, x, pictureLeft: picture.getBoundingClientRect().left } : null
+}
+
+// Rows grow from their top edge and pictures from their left edge, so scrolling by how far an anchor point moved puts
+// it back: the canvas scrolls down to keep the row in place, and each row scrolls sideways to keep its picture.
 function keepAnchorInPlace(canvas: HTMLElement, anchor: ZoomAnchor, ratio: number): void {
   const box = canvas.getBoundingClientRect()
   if (anchor.row?.isConnected) {
@@ -157,10 +160,11 @@ function keepAnchorInPlace(canvas: HTMLElement, anchor: ZoomAnchor, ratio: numbe
     const rowTopWanted = pointerIsOnRow ? anchor.y - (anchor.y - anchor.rowTop) * ratio : anchor.rowTop
     canvas.scrollTop += rowTopNow - rowTopWanted
   }
-  if (anchor.picture?.isConnected) {
-    const pictureLeftNow = anchor.picture.getBoundingClientRect().left - box.left
-    const pictureLeftWanted = anchor.x - (anchor.x - anchor.pictureLeft) * ratio
-    canvas.scrollLeft += pictureLeftNow - pictureLeftWanted
+  for (const { row, picture, x, pictureLeft } of anchor.pictures) {
+    if (!picture.isConnected) continue
+    const pictureLeftNow = picture.getBoundingClientRect().left
+    const pictureLeftWanted = x - (x - pictureLeft) * ratio
+    row.scrollLeft += pictureLeftNow - pictureLeftWanted
   }
 }
 

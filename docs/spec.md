@@ -94,13 +94,14 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 - On the left: the project's name, which opens the project menu, and the list of pages below it, the open one
   highlighted, Unsorted last. With only one page, the list is hidden.
-- The rest of the window is a canvas that scrolls down and to the right. On a trackpad, two-finger scrolling moves both
-  ways.
+- The rest of the window is a canvas that scrolls down.
 - At the top of the canvas: the page's name, "Made 5 minutes ago" under it, then the page's note if it has one.
 - Then the groups, top to bottom in order. Each group is one row of pictures, and all rows start at the same left
-  edge, so they line up. The canvas is as wide as the longest row.
-- Text stays at the left edge when you scroll right: the page's name, time and note, and each group's name and note.
-  Only the rows of pictures move sideways.
+  edge, so they line up.
+- A row too long for the window scrolls sideways on its own, inside its box, so scrolling one group leaves the others
+  where they are. On a trackpad, two-finger scrolling over a row moves it sideways and scrolling up or down moves the
+  page. The group's name and note stay put, and swiping past either end of a row doesn't take the browser back a page.
+- A reload, or coming back to the page, keeps how far the page and each row were scrolled.
 - At the bottom: the box with no name for loose pictures, then the line about skipped pictures, if there are any.
 
 ### Project menu
@@ -114,7 +115,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 ### Groups
 
-- A group is a light grey box with its name at the top, then its note if it has one, then its pictures in one row.
+- A group is a light grey box as wide as the canvas, with its name at the top, then its note if it has one, then its
+  pictures in one row.
 - Each picture has its label above it in small grey text, never on top of the picture. Long labels are cut short with
   "…" and shown whole on hover.
 - Pictures get a thin outline, so white screens don't blend into the box. No shadows, no phone frames.
@@ -127,6 +129,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 - One slider scales every picture by the same amount, so their sizes stay true to each other: a dialog saved on its
   own stays smaller than a full screen, and a Mac window bigger than a phone screen.
 - Pinching on the trackpad moves the slider instead of zooming the whole browser page.
+- When the size changes, the picture under your fingers stays where it is, and every other row keeps showing what
+  was at its left edge.
 - The size is shown in percent of the pictures' own size, from 5% to 100%, starting at 25%. Screenwall remembers it for
   each project.
 

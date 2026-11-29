@@ -7,11 +7,14 @@ import { addressOf, isPlainLeftClick, navigate } from './router.ts'
 import { formatTimeAgo, useNow } from './time.ts'
 
 // The canvas: the page's name, time and note, then one row of pictures per group, the loose pictures and the
-// skipped line. It scrolls down and to the right; the text stays at the left edge.
+// skipped line. It scrolls down; each row scrolls sideways on its own, so scrolling one leaves the others where they are.
 
 const SCROLL_MEMORY_KEY = 'screenwall-scroll:'
 
-/** One page of a project, laid out on a canvas that scrolls both ways. */
+/** How far a page is scrolled down, and how far each of its rows is scrolled sideways, by the row's name. */
+type ScrollPosition = { top: number; rows: Record<string, number> }
+
+/** One page of a project, on a canvas that scrolls down, with rows of pictures that scroll sideways. */
 export function PageCanvas(props: {
   project: ProjectData
   page: Page
@@ -20,7 +23,6 @@ export function PageCanvas(props: {
 }) {
   const { project, page, scale, canvasRef } = props
   const now = useNow()
-  useCanvasWidthForText(canvasRef)
   useRememberedScrollPosition(canvasRef, `${project.slug}/${page.slug}`)
   const isEmptyPage = page.groups.length === 0 && page.loosePictures.length === 0
   const hasSkippedPictures = page.skippedPictureCount > 0 || page.skippedCountStoppedEarly
@@ -28,22 +30,22 @@ export function PageCanvas(props: {
   return (
     <main className="canvas" ref={canvasRef}>
       <div className="canvas-content">
-        <header className="page-header pinned">
+        <header className="page-header">
           <h1 className="page-title">{page.label}</h1>
           {page.newestPictureTime !== null && (
             <p className="made">Made {formatTimeAgo(page.newestPictureTime, now)}</p>
           )}
           {page.note && <Note text={page.note} />}
         </header>
-        {isEmptyPage && <p className="pinned quiet-line">No pictures on this page yet</p>}
+        {isEmptyPage && <p className="quiet-line">No pictures on this page yet</p>}
         {page.groups.map((group) => (
           <section key={group.folderName} className="group">
-            <div className="group-header pinned">
+            <div className="group-header">
               <h2 className="group-title">{group.label}</h2>
               {group.note && <Note text={group.note} />}
             </div>
             {group.pictures.length === 0 ? (
-              <p className="pinned quiet-line">No pictures yet</p>
+              <p className="quiet-line">No pictures yet</p>
             ) : (
               <PictureRow project={project} page={page} group={group} pictures={group.pictures} scale={scale} />
             )}
@@ -54,7 +56,7 @@ export function PageCanvas(props: {
             <PictureRow project={project} page={page} group={null} pictures={page.loosePictures} scale={scale} />
           </section>
         )}
-        {hasSkippedPictures && <p className="pinned skipped">{describeSkippedPictures(page)}</p>}
+        {hasSkippedPictures && <p className="skipped">{describeSkippedPictures(page)}</p>}
       </div>
     </main>
   )
@@ -68,8 +70,10 @@ export function pictureAddress(project: ProjectData, page: Page, group: Group | 
 }
 
 function PictureRow(props: { project: ProjectData; page: Page; group: Group | null; pictures: Picture[]; scale: number }) {
+  // What the row's scroll position is remembered by. "group/" keeps a group called "loose" apart from the loose pictures.
+  const rowName = props.group === null ? 'loose' : `group/${props.group.slug}`
   return (
-    <div className="row">
+    <div className="row" data-row={rowName}>
       {props.pictures.map((picture) => (
         <PictureTile key={picture.path} {...props} picture={picture} />
       ))}
@@ -120,50 +124,61 @@ function describeSkippedPictures(page: Page): string {
   return `${count} pictures skipped: they’re in folders inside groups, which Screenwall doesn’t show.`
 }
 
-// Pinned text is never wider than the visible part of the canvas, so it stays readable however far you scroll.
-function useCanvasWidthForText(canvasRef: RefObject<HTMLElement | null>): void {
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const observer = new ResizeObserver(() => canvas.style.setProperty('--canvas-width', `${canvas.clientWidth}px`))
-    observer.observe(canvas)
-    return () => observer.disconnect()
-  }, [canvasRef])
-}
-
-// Each page remembers where it was scrolled to for this tab, so a reload or coming back to the page keeps your place.
+// Each page remembers, for this tab, how far it was scrolled down and how far each row was scrolled sideways, so a
+// reload or coming back to the page keeps your place.
 function useRememberedScrollPosition(canvasRef: RefObject<HTMLElement | null>, pageKey: string): void {
   useLayoutEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const remembered = readRememberedScroll(pageKey)
-    canvas.scrollTo(remembered.left, remembered.top)
+    restoreScrollPosition(canvas, readRememberedScroll(pageKey))
 
     let frame = 0
     const rememberScroll = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => writeRememberedScroll(pageKey, canvas.scrollLeft, canvas.scrollTop))
+      frame = requestAnimationFrame(() => writeRememberedScroll(pageKey, measureScrollPosition(canvas)))
     }
-    canvas.addEventListener('scroll', rememberScroll, { passive: true })
+    // Scrolling a row doesn't bubble up to the canvas, so the canvas catches it on the way down instead.
+    canvas.addEventListener('scroll', rememberScroll, { capture: true, passive: true })
     return () => {
-      canvas.removeEventListener('scroll', rememberScroll)
+      canvas.removeEventListener('scroll', rememberScroll, { capture: true })
       cancelAnimationFrame(frame)
     }
   }, [canvasRef, pageKey])
 }
 
-function readRememberedScroll(pageKey: string): { left: number; top: number } {
+function measureScrollPosition(canvas: HTMLElement): ScrollPosition {
+  const scrolledRows = findRows(canvas).filter((row) => row.scrollLeft > 0)
+  const rows = Object.fromEntries(scrolledRows.map((row) => [nameOfRow(row), row.scrollLeft]))
+  return { top: canvas.scrollTop, rows }
+}
+
+// Every row is set, including the ones not remembered: a row can be kept from the page shown before.
+function restoreScrollPosition(canvas: HTMLElement, position: ScrollPosition): void {
+  canvas.scrollTop = position.top
+  for (const row of findRows(canvas)) row.scrollLeft = position.rows[nameOfRow(row)] ?? 0
+}
+
+function findRows(canvas: HTMLElement): HTMLElement[] {
+  return Array.from(canvas.querySelectorAll<HTMLElement>('.row[data-row]'))
+}
+
+function nameOfRow(row: HTMLElement): string {
+  return row.dataset.row ?? ''
+}
+
+function readRememberedScroll(pageKey: string): ScrollPosition {
   try {
     const saved = JSON.parse(sessionStorage.getItem(SCROLL_MEMORY_KEY + pageKey) ?? 'null')
-    return { left: Number(saved?.left) || 0, top: Number(saved?.top) || 0 }
+    const rows = Object.entries(saved?.rows ?? {}).map(([name, left]) => [name, Number(left) || 0])
+    return { top: Number(saved?.top) || 0, rows: Object.fromEntries(rows) }
   } catch {
-    return { left: 0, top: 0 }
+    return { top: 0, rows: {} }
   }
 }
 
-function writeRememberedScroll(pageKey: string, left: number, top: number): void {
+function writeRememberedScroll(pageKey: string, position: ScrollPosition): void {
   try {
-    sessionStorage.setItem(SCROLL_MEMORY_KEY + pageKey, JSON.stringify({ left, top }))
+    sessionStorage.setItem(SCROLL_MEMORY_KEY + pageKey, JSON.stringify(position))
   } catch {
     // Storage can be unavailable; the page works without it.
   }

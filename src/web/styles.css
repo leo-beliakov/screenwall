@@ -11,7 +11,7 @@
   --canvas-padding: 32px;
   --group-padding: 24px;
   --picture-gap: 24px;
-  --pinned-text-width: 68ch;
+  --text-width: 68ch;
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-size: 14px;
@@ -355,27 +355,18 @@ a.recent-link:hover {
   margin-top: 0;
 }
 
-/* The canvas is as wide as the longest row; every group box stretches to that width, so rows line up. */
+/* The canvas only scrolls down; each row of pictures scrolls sideways on its own. */
 .canvas-content {
-  width: max-content;
-  min-width: 100%;
   padding: var(--canvas-padding) var(--canvas-padding) 64px;
 }
 
-/* Text stays at the left edge when you scroll right; only the rows of pictures move sideways. */
-.pinned {
-  position: sticky;
-  left: var(--canvas-padding);
-  width: max-content;
-  max-width: min(var(--pinned-text-width), calc(var(--canvas-width, 100vw) - 2 * var(--canvas-padding)));
-}
-
-.group .pinned {
-  left: calc(var(--canvas-padding) + var(--group-padding));
-  max-width: min(
-    var(--pinned-text-width),
-    calc(var(--canvas-width, 100vw) - 2 * (var(--canvas-padding) + var(--group-padding)))
-  );
+/* Lines of text stay short enough to read, however wide the window is. */
+.page-header,
+.group-header,
+.quiet-line,
+.skipped {
+  max-width: var(--text-width);
+  overflow-wrap: anywhere;
 }
 
 .page-title {
@@ -429,10 +420,18 @@ a.recent-link:hover {
   margin-top: 4px;
 }
 
+/* A row scrolls sideways on its own, from edge to edge of its box, and swiping past its ends doesn't take the browser
+   back a page. Its padding leaves room for focus rings and the scroll bar; the negative margins undo that padding, so
+   the box's spacing stays as it was. */
 .row {
   display: flex;
   align-items: flex-start;
   gap: var(--picture-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  margin: -4px calc(-1 * var(--group-padding)) -12px;
+  padding: 4px var(--group-padding) 12px;
 }
 
 .picture {
