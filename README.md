@@ -7,6 +7,8 @@ Stage 1 is built. Screenwall is a working name.
 
 - [docs/spec.md](docs/spec.md): what stage 1 does.
 - [docs/guide.md](docs/guide.md): the folder rules, for people and agents who make the pictures.
+- [skills/screenwall/SKILL.md](skills/screenwall/SKILL.md): how Claude Code makes the pictures, looks at them and
+  points at them.
 
 ## Running it
 
@@ -26,6 +28,11 @@ On the Mac it can also be opened like any app. After the steps above, `npm run m
 `~/Applications` (it needs Xcode for the icon). Open it from Spotlight or the Dock to get the start screen, where you
 pick any project; quit it to stop Screenwall. Run `npm run mac-app` again after moving this folder or Node.
 
+For Claude Code, `npm run skill` adds the Screenwall skill to `~/.claude/skills`, as a link to `skills/screenwall`
+here. Claude in any repo on this Mac then knows how to make the pictures, look at them and point at them, without
+being told where the guide is. It runs `npm link` too, because the skill uses the command. Run it again after moving
+this folder.
+
 ## Working on Screenwall
 
 - `npm run dev`: the page with hot reload at http://127.0.0.1:5173, with Screenwall's server behind it.
@@ -38,5 +45,6 @@ bin/screenwall.ts     the command
 src/server/           reading folders, watching, serving
 src/web/              the page
 mac/                  the Mac app; make-app.sh makes it
+skills/screenwall/    the skill for Claude Code; its guide.md links to docs/guide.md
 examples/demo/        the example project; examples/make-demo.ts makes its pictures
 ```

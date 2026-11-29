@@ -1,0 +1,64 @@
+---
+name: screenwall
+description: Screenwall pictures, an app's screens drawn into the `screenwall` folder at its repo's root and shown side by side. Use when asked to make them for an app, to add or change a screen, state or prototype on Screenwall, to look at them, or when given a picture path like `screenwall/1_current/2_home/1_blocking.png`.
+---
+
+# Screenwall
+
+The app's own code draws the pictures, and Screenwall shows them. [guide.md](guide.md), next to this file, has the
+folder rules: how pages, groups and pictures are laid out, named and ordered, and where notes go. Read it before you
+name, place or move a picture.
+
+## Find the render command
+
+Look for how the app already makes its pictures: a Screenwall section in its README, a script or build task named
+after Screenwall, and the code that lists each page's pictures: the page's listing. Done when you have the command and
+every page's listing, or know the app has neither.
+
+- **The app has one:** add the screen or state to its page's listing, with its made-up data beside the rest, and run
+  the command.
+- **It has none:** set one up, as below.
+
+### Setting one up
+
+Two apps on this Mac already do it. Read the Screenwall section of their READMEs, and the code it names, first:
+
+- `~/StudioProjects/leo-applock-android` draws its Compose screens with Robolectric, with no emulator.
+- `~/StudioProjects/leo-applock-ios` draws its SwiftUI screens in a Simulator of its own.
+
+What both do, and a new one does too:
+
+- Every picture comes from the app's own screen code, fed made-up data on a fixed date, so a run changes a picture
+  only when its screen changed. A screen that scrolls is drawn whole, as tall as its content.
+- Each page's listing names its groups and pictures in order, with their notes. The page's note says which command
+  draws it again and which file lists its pictures.
+- One command draws every page it owns and replaces each one whole, notes included. The README says how to run it.
+- The drawing code stays out of the build users get, and git ignores the `screenwall` folder.
+
+Done when one run of the command draws every screen the app's navigation can reach, each in its main states.
+
+## Prototypes
+
+An idea that isn't in the app yet goes on a page of its own, or on the app's Prototypes page if it has one. Write it
+as screen code with made-up data, apart from the real screens, so it can later be folded in or thrown away. Its
+options are groups, as in the guide's example.
+
+## Look at the result
+
+From the repo's root, run `screenwall . --no-open` in the background. It prints the project's address, such as
+`http://localhost:4100/leo-applock-android`; a page's address adds its folder name without the number, such as
+`/current`. If Screenwall is already running, for example from the Mac app, the command opens the project there,
+prints the address and exits.
+
+Open the address in a browser you can drive. Done when each picture you drew shows on its page, in its row and order,
+under the label you meant and at the same scale as the rest, and nothing shows at the bottom as loose or skipped.
+
+If `screenwall` isn't found, `npm run skill` in Screenwall's repo puts it on the PATH. To find that repo,
+`readlink ~/.claude/skills/screenwall` shows the skill's folder inside it.
+
+## Point at pictures
+
+Name a picture by its path, like `screenwall/1_current/3_settings/2_password_set.png`, which is what Screenwall's
+Copy path button gives the user. The file name without its extension is the picture's name in the listing, so a
+search of the code for it finds where it's drawn. When you finish, list the paths you added or changed, and the
+page's address.

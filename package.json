@@ -16,7 +16,8 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "demo": "node examples/make-demo.ts",
-    "mac-app": "bash mac/make-app.sh"
+    "mac-app": "bash mac/make-app.sh",
+    "skill": "npm link && mkdir -p ~/.claude/skills && ln -sfn \"$PWD/skills/screenwall\" ~/.claude/skills/screenwall"
   },
   "dependencies": {
     "markdown-it": "^15.0.3",

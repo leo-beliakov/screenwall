@@ -159,9 +159,18 @@ iPhone in another), and an agent can open exactly the page it just made.
 - While a picture is open, the address includes it, so a reload keeps it open.
 - If the picture changes on disk while it's open, the large view shows the new version.
 
+## The skill for agents
+
+- `npm run skill` adds a skill named `screenwall` for Claude Code to `~/.claude/skills`, as a link to
+  `skills/screenwall` in this repo. Claude in any repo on this computer then finds it by itself, and a change to it
+  takes effect at once. It runs `npm link` too, because the skill uses the command.
+- The skill holds what an agent does, not the folder rules: find the app's render command or set one up the way
+  leo-applock-android and leo-applock-ios do, look at the result with `screenwall . --no-open`, and name pictures by
+  their paths. The rules stay in guide.md, which the skill's folder links to, so there is one copy of them.
+- Other agents are still pointed at guide.md, as the empty project's sentence does.
+
 ## Not in stage 1
 
-- **A skill for agents.** For now, agents are pointed at guide.md.
 - **Comments.** The plan: pin a comment to a spot on a picture, like "Remove app is too close to the edge" near the
   bottom of Settings › Password set. Screenwall saves comments to a file in the app's repo, outside any folder the app
   empties before making pictures, so agents can read them and act on them. A comment finds its picture by its page,
@@ -217,6 +226,7 @@ src/server/           reading folders, watching, serving
 src/web/              the page
 docs/spec.md          this file
 docs/guide.md         the folder rules
+skills/screenwall/    the skill for agents
 examples/demo/        the example project
 ```
 
@@ -225,4 +235,5 @@ examples/demo/        the example project
 - `screenwall examples/demo` shows every rule in guide.md working as this spec describes.
 - Replacing a picture in the example project updates an open page within two seconds, with the scroll position kept.
 - A file outside an opened pictures folder can't be fetched from the server.
+- A new Claude Code session in an app's repo uses the skill when asked to put a screen on Screenwall.
 - The tests pass.
