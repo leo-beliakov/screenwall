@@ -30,6 +30,8 @@ export function playOpening(view: HTMLElement, picture: HTMLElement, tile: HTMLE
 
 /** Brings the tile into sight, then shrinks the picture back into it as the rest fades out; resolves once it's there. */
 export async function playClosing(view: HTMLElement, picture: HTMLElement | null, tile: HTMLElement | null): Promise<void> {
+  // A picture that was scrolled or pinched flies back whole: the stage stops cutting it off (see the styles).
+  view.setAttribute('data-closing', '')
   tile?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const tilePicture = tile?.querySelector('img') ?? null
   const ontoTile = picture && tilePicture ? transformOntoTile(picture, tilePicture) : null

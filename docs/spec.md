@@ -129,7 +129,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 - One slider scales every picture by the same amount, so their sizes stay true to each other: a dialog saved on its
   own stays smaller than a full screen, and a Mac window bigger than a phone screen.
-- Pinching on the trackpad moves the slider instead of zooming the whole browser page.
+- Pinching on the trackpad moves the slider instead of zooming the whole browser page. While a picture is open large,
+  pinching zooms that picture instead, and the page behind it keeps its size.
 - When the size changes, the picture under your fingers stays where it is, and every other row keeps showing what
   was at its left edge.
 - The size is shown in percent of the pictures' own size, from 5% to 100%, starting at 25%. Screenwall remembers it for
@@ -152,6 +153,13 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 - Clicking a picture opens it large over the page, as big as fits the window, with its label, group and page above it,
   and where it is on the page, like "3 of 12".
+- A long picture, like a screen that scrolls drawn whole, would be too small to read if all of it had to fit. It opens
+  at the size the project's other pictures of its width open at, and scrolls down, by trackpad or with the keys that
+  scroll. "Long" means all of it would show at less than three quarters of that size; a picture only a little longer
+  than the others still shows whole.
+- Pinching zooms the open picture around the point under your fingers: out until all of it is in sight, in until it's
+  at 100% of its own size. Bigger than the window, it scrolls both ways, and stops short of the header and the side
+  buttons. Stepping to another picture starts that one at its opening size, from its top.
 - The page stays visible behind a dark veil, so the picture reads as lying on top of the page, not as a page of its
   own. The veil is the one dark surface in Screenwall.
 - The picture grows out of its place on the page as it opens and shrinks back into it as it closes.

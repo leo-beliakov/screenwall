@@ -28,11 +28,14 @@ function ProjectView({ project, route, problem }: { project: ProjectData; route:
   const [size, changeSize] = usePictureSize(project.slug, project.pictureSize)
   const scale = size / 100
   const rememberZoomAnchor = useZoomAnchor(canvasRef, scale)
+  const page = findPage(project.pages, route.page)
+  const isPictureOpenLarge = page !== null && route.picture !== null
   usePinch((factor, clientX, clientY) => {
+    // A picture open large takes the pinch itself; the page behind it keeps its size.
+    if (isPictureOpenLarge) return
     rememberZoomAnchor(clientX, clientY)
     changeSize((previous) => previous * factor)
   })
-  const page = findPage(project.pages, route.page)
   const hasPictures = project.pages.some(pageHasPictures)
   useDocumentTitle(page ? `${page.label} – ${project.name}` : project.name)
 
