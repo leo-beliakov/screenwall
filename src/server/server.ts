@@ -6,17 +6,34 @@ import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import {
+  CommentError,
+  commentsPageSlugFor,
+  createCommentStore,
+  findTargetInPages,
+  parseCommentSpot,
+  parseCommentTarget,
+  prepareCommentsForPage,
+} from './comments.ts'
+import type { CommentStore, ShownComment, StoredComment } from './comments.ts'
 import { pickFolderWithMacPicker } from './pickFolder.ts'
-import { copyPathPrefixFor, displayPath, findPicturesFolder, isFolder, projectNameFor } from './projects.ts'
+import {
+  appFolderFor,
+  copyPathPrefixFor,
+  displayPath,
+  findPicturesFolder,
+  isFolder,
+  projectNameFor,
+} from './projects.ts'
 import { isInsideFolder, isNoteFileName, isPictureFileName, readPicturesFolder } from './readFolder.ts'
 import type { Page } from './readFolder.ts'
 import { createSettingsStore, defaultSettingsFilePath } from './settings.ts'
 import type { RecentProject } from './settings.ts'
-import { watchProjectFolder } from './watch.ts'
+import { watchCommentsFolder, watchProjectFolder } from './watch.ts'
 import type { FolderWatcher } from './watch.ts'
 
 // Screenwall's server, built on Node's own modules only. It hands out the page, project data, and pictures and notes
-// from opened pictures folders, and tells open pages when pictures change.
+// from opened pictures folders, keeps the comments you write, and tells open pages when pictures or comments change.
 
 /** What the start screen shows. */
 export type StartScreenData = { recentProjects: RecentProjectSummary[]; canPickFolder: boolean }
@@ -40,6 +57,10 @@ export type ProjectData = {
   pictureSize: number
   guidePath: string
   pages: Page[]
+  comments: ShownComment[]
+  unreadableCommentFiles: string[]
+  commentsPageSlug: string
+  commentsHidden: boolean
 }
 
 /** Where Screenwall keeps its settings, its built page (null in development) and the folder guide. */
@@ -58,7 +79,7 @@ export type RunningScreenwall = { server: Server; screenwall: Screenwall; port: 
 type LiveProject = {
   clients: Set<ServerResponse>
   watcher: FolderWatcher
-  lastSeenPages: string | null
+  lastSeenContent: string | null
   changeCount: number
   refreshQueue: Promise<void>
   stopTimer?: NodeJS.Timeout
@@ -68,6 +89,7 @@ export const LOOPBACK_ADDRESS = '127.0.0.1'
 const ROUTE_PREFIX = '/_screenwall/'
 const API_PREFIX = '/_screenwall/api/'
 const FILES_PREFIX = '/_screenwall/files/'
+const COPIES_PREFIX = '/_screenwall/copies/'
 const ASSETS_PREFIX = '/_screenwall/assets/'
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 const BODY_SIZE_LIMIT = 64 * 1024
@@ -137,6 +159,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const url = new URL(request.url ?? '/', 'http://localhost')
     if (url.pathname.startsWith(API_PREFIX)) return answerApiRequest(request, response, url)
     if (url.pathname.startsWith(FILES_PREFIX)) return serveProjectFile(request, response, url)
+    if (url.pathname.startsWith(COPIES_PREFIX)) return serveCommentCopy(request, response, url)
     if (next) return next()
     if (url.pathname.startsWith(ASSETS_PREFIX)) return servePageAsset(request, response, url)
     return servePage(request, response, url)
@@ -146,7 +169,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const method = request.method ?? 'GET'
     const changesSomething = method !== 'GET' && method !== 'HEAD'
     if (changesSomething) checkRequestComesFromThisComputer(request)
-    const [route, slug, action] = url.pathname.slice(API_PREFIX.length).split('/').map(decodePathSegment)
+    const [route, slug, action, ...rest] = url.pathname.slice(API_PREFIX.length).split('/').map(decodePathSegment)
 
     if (route === 'hello' && method === 'GET') return sendJson(response, { app: 'screenwall' })
     if (route === 'start' && method === 'GET') return sendJson(response, await readStartScreenData())
@@ -156,7 +179,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       settings.removeProject(slug)
       return sendNoContent(response)
     }
-    if (route === 'projects' && slug) return answerProjectRequest(request, response, slug, action, method)
+    if (route === 'projects' && slug) return answerProjectRequest(request, response, slug, [action, ...rest], method)
     throw new RequestError(404, 'Not found.')
   }
 
@@ -164,7 +187,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     request: IncomingMessage,
     response: ServerResponse,
     slug: string,
-    action: string | null | undefined,
+    [action, ...rest]: (string | null | undefined)[],
     method: string,
   ): Promise<void> {
     const project = settings.findProject(slug)
@@ -172,9 +195,15 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
 
     if (action === undefined && method === 'GET') return sendJson(response, await readProjectData(project))
     if (action === 'events' && method === 'GET') return streamProjectChanges(request, response, project)
+    if (action === 'comments') return answerCommentsRequest(request, response, project, rest, method)
     if (action === 'size' && method === 'PUT') {
       const body = await readJsonBody(request)
       settings.setPictureSize(slug, Number(body.size))
+      return sendNoContent(response)
+    }
+    if (action === 'comments-hidden' && method === 'PUT') {
+      const body = await readJsonBody(request)
+      settings.setCommentsHidden(slug, body.hidden === true)
       return sendNoContent(response)
     }
     if (action === 'opened' && method === 'POST') {
@@ -182,6 +211,89 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       return sendNoContent(response)
     }
     throw new RequestError(404, 'Not found.')
+  }
+
+  // POST comments                              start a comment
+  // POST comments/clear-done                   delete done comments and the copies no comment uses
+  // POST comments/<id>/messages                add a message, which opens a done comment again
+  // PUT, DELETE comments/<id>/messages/<id>    change or delete a message the agent hasn't answered
+  // PUT comments/<id>/done                     mark done, or open again
+  async function answerCommentsRequest(
+    request: IncomingMessage,
+    response: ServerResponse,
+    project: RecentProject,
+    parts: (string | null | undefined)[],
+    method: string,
+  ): Promise<void> {
+    const store = commentStoreFor(project)
+    const [commentId = '', part = '', messageId = ''] = parts.map((segment) => segment ?? '')
+    const isAboutAllComments = parts.length === 0
+    const isAboutDoneComments = parts.length === 1 && commentId === 'clear-done'
+    const isAboutMessages = parts.length === 2 && part === 'messages'
+    const isAboutOneMessage = parts.length === 3 && part === 'messages'
+    const isAboutBeingDone = parts.length === 2 && part === 'done'
+
+    if (isAboutAllComments && method === 'POST') {
+      const comment = await startCommentFromRequest(request, project, store)
+      return answerCommentChange(response, project, { id: comment.id })
+    }
+    if (isAboutDoneComments && method === 'POST') {
+      const clearedCount = await store.clearDoneComments()
+      return answerCommentChange(response, project, { clearedCount })
+    }
+    if (isAboutMessages && method === 'POST') {
+      await store.addMessageFromYou(commentId, textFrom(await readJsonBody(request)))
+      return answerCommentChange(response, project)
+    }
+    if (isAboutOneMessage && method === 'PUT') {
+      await store.editMessageFromYou(commentId, messageId, textFrom(await readJsonBody(request)))
+      return answerCommentChange(response, project)
+    }
+    if (isAboutOneMessage && method === 'DELETE') {
+      await store.deleteMessageFromYou(commentId, messageId)
+      return answerCommentChange(response, project)
+    }
+    if (isAboutBeingDone && method === 'PUT') {
+      const body = await readJsonBody(request)
+      await store.setDone(commentId, body.isDone === true)
+      return answerCommentChange(response, project)
+    }
+    throw new RequestError(404, 'Not found.')
+  }
+
+  // A comment can only be started on what's on the wall now. A comment on a picture keeps a copy of it.
+  async function startCommentFromRequest(
+    request: IncomingMessage,
+    project: RecentProject,
+    store: CommentStore,
+  ): Promise<StoredComment> {
+    const body = await readJsonBody(request)
+    const target = parseCommentTarget(body.target)
+    const picturesFolder = await findPicturesFolder(project.folder)
+    const pages = await readPicturesFolder(picturesFolder).catch((): Page[] => [])
+    const found = findTargetInPages(target, pages)
+    if (!found) throw new RequestError(404, 'That isn’t on the wall any more.')
+    const picture = found.picture
+    const isSizeKnown = picture !== null && picture.width !== null && picture.height !== null
+    return store.startComment({
+      target,
+      spot: picture ? parseCommentSpot(body.spot) : null,
+      sizeThen: isSizeKnown ? { width: picture.width as number, height: picture.height as number } : null,
+      pictureFile: picture ? path.join(picturesFolder, ...picture.path.split('/')) : null,
+      text: textFrom(body),
+    })
+  }
+
+  // Tells open pages straight away rather than waiting for the folder watcher, then answers.
+  function answerCommentChange(response: ServerResponse, project: RecentProject, answer?: object): void {
+    const live = liveProjects.get(project.slug)
+    if (live) queueRefresh(project.slug, live, { tellPages: true })
+    if (answer) sendJson(response, answer)
+    else sendNoContent(response)
+  }
+
+  function commentStoreFor(project: RecentProject): CommentStore {
+    return createCommentStore(appFolderFor(project.folder))
   }
 
   async function openFolder(folder: string): Promise<RecentProject> {
@@ -228,6 +340,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const folderExists = await isFolder(project.folder)
     const picturesFolder = folderExists ? await findPicturesFolder(project.folder) : project.folder
     const pages = folderExists ? await readPicturesFolder(picturesFolder).catch((): Page[] => []) : []
+    const { comments, unreadableFiles } = await commentStoreFor(project).readComments()
     return {
       slug: project.slug,
       name: project.name,
@@ -237,6 +350,10 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       pictureSize: project.pictureSize,
       guidePath: displayPath(options.guideFile),
       pages,
+      comments: prepareCommentsForPage(comments, pages),
+      unreadableCommentFiles: unreadableFiles,
+      commentsPageSlug: commentsPageSlugFor(pages),
+      commentsHidden: project.commentsHidden,
     }
   }
 
@@ -265,13 +382,21 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const live: LiveProject = {
       clients: new Set(),
       watcher: { close() {} },
-      lastSeenPages: null,
+      lastSeenContent: null,
       changeCount: 0,
       refreshQueue: Promise.resolve(),
     }
     liveProjects.set(project.slug, live)
     queueRefresh(project.slug, live, { tellPages: false })
-    live.watcher = watchProjectFolder(project.folder, () => queueRefresh(project.slug, live, { tellPages: true }))
+    const refreshAndTellPages = () => queueRefresh(project.slug, live, { tellPages: true })
+    const picturesWatcher = watchProjectFolder(project.folder, refreshAndTellPages)
+    const commentsWatcher = watchCommentsFolder(commentStoreFor(project).commentsFolder, refreshAndTellPages)
+    live.watcher = {
+      close() {
+        picturesWatcher.close()
+        commentsWatcher.close()
+      },
+    }
     return live
   }
 
@@ -287,10 +412,10 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const project = settings.findProject(slug)
     if (!project) return
     const data = await readProjectData(project)
-    const pagesNow = JSON.stringify([data.folderExists, data.pages])
-    const pagesChanged = pagesNow !== live.lastSeenPages
-    live.lastSeenPages = pagesNow
-    if (!pagesChanged || !tellPages) return
+    const contentNow = JSON.stringify([data.folderExists, data.pages, data.comments, data.unreadableCommentFiles])
+    const contentChanged = contentNow !== live.lastSeenContent
+    live.lastSeenContent = contentNow
+    if (!contentChanged || !tellPages) return
     live.changeCount++
     for (const client of live.clients) client.write(`event: changed\ndata: ${live.changeCount}\n\n`)
   }
@@ -318,6 +443,17 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const filePath = await resolveFileInsidePicturesFolder(project.folder, fileNames)
     if (!filePath) throw new RequestError(404, 'Not found.')
     await sendFile(request, response, filePath, 'no-cache')
+  }
+
+  // Copies of pictures are named after their content, so a browser can keep them for good.
+  async function serveCommentCopy(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+    checkMethodReadsOnly(request)
+    const [projectSegment = '', copyName = '', ...moreSegments] = url.pathname.slice(COPIES_PREFIX.length).split('/')
+    const project = settings.findProject(decodePathSegment(projectSegment) ?? '')
+    const isOneFileName = moreSegments.length === 0
+    const copyFile = project && isOneFileName ? await commentStoreFor(project).resolveCopyFile(copyName) : null
+    if (!copyFile) throw new RequestError(404, 'Not found.')
+    await sendFile(request, response, copyFile, 'public, max-age=31536000, immutable')
   }
 
   async function servePageAsset(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
@@ -480,8 +616,9 @@ function sendNoContent(response: ServerResponse): void {
 }
 
 function answerWithError(request: IncomingMessage, response: ServerResponse, error: unknown): void {
-  const status = error instanceof RequestError ? error.status : 500
-  const message = error instanceof RequestError ? error.message : 'Something went wrong in Screenwall.'
+  const knownError = error instanceof CommentError ? requestErrorFrom(error) : error
+  const status = knownError instanceof RequestError ? knownError.status : 500
+  const message = knownError instanceof RequestError ? knownError.message : 'Something went wrong in Screenwall.'
   if (status === 500) console.error(error)
   if (response.headersSent) {
     response.destroy()
@@ -491,6 +628,15 @@ function answerWithError(request: IncomingMessage, response: ServerResponse, err
   const contentType = isApiRequest ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8'
   const body = isApiRequest ? JSON.stringify({ error: message }) : message
   response.writeHead(status, { 'Content-Type': contentType, 'Cache-Control': 'no-store' }).end(body)
+}
+
+function requestErrorFrom(error: CommentError): RequestError {
+  const statuses = { 'not-found': 404, refused: 400, stale: 409 }
+  return new RequestError(statuses[error.reason], error.message)
+}
+
+function textFrom(body: Record<string, unknown>): string {
+  return typeof body.text === 'string' ? body.text : ''
 }
 
 function withHomeFolderExpanded(folder: string): string {

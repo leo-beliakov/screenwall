@@ -1,10 +1,23 @@
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import type { RefObject } from 'react'
-import { pictureFileAddress } from './api.ts'
-import type { Group, Page, Picture, ProjectData } from './api.ts'
+import { pictureFileAddress, startComment } from './api.ts'
+import type { CommentTarget, Group, Page, Picture, ProjectData } from './api.ts'
+import {
+  CommentButton,
+  commentAnchorSelector,
+  CommentCard,
+  FloatingCard,
+  NewCommentCard,
+  PicturePins,
+  pinSelector,
+  PinsBesideName,
+} from './Comments.tsx'
+import { useCommentsOnScreen } from './commentsOnScreen.ts'
+import { commentsOnGroup, commentsOnPageItself, commentsOnPicture, commentsWithPins } from './commentsOnWall.ts'
 import { Note } from './Note.tsx'
 import { addressOf, isPlainLeftClick, navigate } from './router.ts'
-import { formatTimeAgo, useNow } from './time.ts'
+import { formatTimeAgo } from './time.ts'
+import { useNow } from './useNow.ts'
 
 // The canvas: the page's name, time and note, then one row of pictures per group, the loose pictures and the
 // skipped line. It scrolls down; each row scrolls sideways on its own, so scrolling one leaves the others where they are.
@@ -13,6 +26,9 @@ const SCROLL_MEMORY_KEY = 'screenwall-scroll:'
 
 /** How far a page is scrolled down, and how far each of its rows is scrolled sideways, by the row's name. */
 type ScrollPosition = { top: number; rows: Record<string, number> }
+
+/** Where a new comment on a group or page goes, and the Comment button its card opens beside. */
+type NewCommentPlace = { target: CommentTarget; anchorId: string; title: string }
 
 /** One page of a project, on a canvas that scrolls down, with rows of pictures that scroll sideways. */
 export function PageCanvas(props: {
@@ -23,15 +39,34 @@ export function PageCanvas(props: {
 }) {
   const { project, page, scale, canvasRef } = props
   const now = useNow()
+  const { openCommentId, pinsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
+  const [newCommentPlace, setNewCommentPlace] = useState<NewCommentPlace | null>(null)
   useRememberedScrollPosition(canvasRef, `${project.slug}/${page.slug}`)
   const isEmptyPage = page.groups.length === 0 && page.loosePictures.length === 0
   const hasSkippedPictures = page.skippedPictureCount > 0 || page.skippedCountStoppedEarly
+  const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), pinsHidden, openCommentId)
+  const pinsOfGroup = (group: Group) =>
+    commentsWithPins(commentsOnGroup(project.comments, page, group), pinsHidden, openCommentId)
+  const openCardComment = findOpenCommentOnPageOrGroup(project, page, openCommentId)
+  useOpenPinScrolledIntoSight(openCardComment?.id ?? null)
+
+  const sendNewComment = async (text: string) => {
+    if (!newCommentPlace) return
+    const { id } = await startComment(project.slug, { target: newCommentPlace.target, spot: null, text })
+    await reloadProject()
+    setNewCommentPlace(null)
+    openCommentHere(id)
+  }
 
   return (
     <main className="canvas" ref={canvasRef}>
       <div className="canvas-content">
         <header className="page-header">
-          <h1 className="page-title">{page.label}</h1>
+          <div className="title-line">
+            <h1 className="page-title">{page.label}</h1>
+            <PinsBesideName comments={pagePins} />
+            <CommentButton anchorId="page" onClick={() => setNewCommentPlace(newCommentPlaceForPage(page))} />
+          </div>
           {page.newestPictureTime !== null && (
             <p className="made">Made {formatTimeAgo(page.newestPictureTime, now)}</p>
           )}
@@ -41,7 +76,14 @@ export function PageCanvas(props: {
         {page.groups.map((group) => (
           <section key={group.folderName} className="group">
             <div className="group-header">
-              <h2 className="group-title">{group.label}</h2>
+              <div className="title-line">
+                <h2 className="group-title">{group.label}</h2>
+                <PinsBesideName comments={pinsOfGroup(group)} />
+                <CommentButton
+                  anchorId={`group/${group.slug}`}
+                  onClick={() => setNewCommentPlace(newCommentPlaceForGroup(page, group))}
+                />
+              </div>
               {group.note && <Note text={group.note} />}
             </div>
             {group.pictures.length === 0 ? (
@@ -58,6 +100,19 @@ export function PageCanvas(props: {
         )}
         {hasSkippedPictures && <p className="skipped">{describeSkippedPictures(page)}</p>}
       </div>
+      {openCardComment && (
+        <FloatingCard anchorSelector={pinSelector(openCardComment.id)} onDismiss={closeComment}>
+          <CommentCard comment={openCardComment} onClose={closeComment} />
+        </FloatingCard>
+      )}
+      {newCommentPlace && (
+        <NewCommentCard
+          anchorSelector={commentAnchorSelector(newCommentPlace.anchorId)}
+          title={newCommentPlace.title}
+          onSend={sendNewComment}
+          onCancel={() => setNewCommentPlace(null)}
+        />
+      )}
     </main>
   )
 }
@@ -88,6 +143,9 @@ function PictureRow(props: { project: ProjectData; page: Page; group: Group | nu
 
 function PictureTile(props: { project: ProjectData; page: Page; group: Group | null; picture: Picture; scale: number }) {
   const { project, page, group, picture, scale } = props
+  const { openCommentId, pinsHidden } = useCommentsOnScreen()
+  const commentsHere = commentsOnPicture(project.comments, page, group, picture)
+  const pinnedComments = commentsWithPins(commentsHere, pinsHidden, openCommentId)
   const address = pictureAddress(project, page, group, picture)
   const isSizeKnown = picture.width !== null && picture.height !== null
   const width = isSizeKnown ? Math.max(1, Math.round((picture.width as number) * scale)) : undefined
@@ -106,18 +164,45 @@ function PictureTile(props: { project: ProjectData; page: Page; group: Group | n
       <span className="picture-label" title={picture.label}>
         {picture.label}
       </span>
-      <img
-        src={pictureFileAddress(project.slug, picture)}
-        width={width}
-        height={height}
-        style={isSizeKnown ? undefined : { zoom: scale }}
-        alt={picture.label}
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-      />
+      <span className="picture-frame">
+        <img
+          src={pictureFileAddress(project.slug, picture)}
+          width={width}
+          height={height}
+          style={isSizeKnown ? undefined : { zoom: scale }}
+          alt={picture.label}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+        />
+        <PicturePins comments={pinnedComments} isInsideLink />
+      </span>
     </a>
   )
+}
+
+// A picture's comments open large with it, so only a group's or page's own comments open their card on the page.
+function findOpenCommentOnPageOrGroup(project: ProjectData, page: Page, openCommentId: string | null) {
+  const openComment = project.comments.find((comment) => comment.id === openCommentId)
+  const isOnPageOrGroup = openComment?.target.page === page.slug && openComment.target.picture === null
+  return isOnPageOrGroup && openComment.isFound ? openComment : null
+}
+
+function newCommentPlaceForPage(page: Page): NewCommentPlace {
+  return { target: { page: page.slug, group: null, picture: null }, anchorId: 'page', title: page.label }
+}
+
+function newCommentPlaceForGroup(page: Page, group: Group): NewCommentPlace {
+  const target = { page: page.slug, group: group.slug, picture: null }
+  return { target, anchorId: `group/${group.slug}`, title: `${page.label} › ${group.label}` }
+}
+
+// A comment opened by its address may be on a group further down the page.
+function useOpenPinScrolledIntoSight(openCommentId: string | null): void {
+  useEffect(() => {
+    if (openCommentId === null) return
+    document.querySelector(pinSelector(openCommentId))?.scrollIntoView({ block: 'nearest' })
+  }, [openCommentId])
 }
 
 function describeSkippedPictures(page: Page): string {

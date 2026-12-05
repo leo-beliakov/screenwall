@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RefObject } from 'react'
-import { pictureFileAddress } from './api.ts'
-import type { Group, Page, Picture, ProjectData } from './api.ts'
+import type { ReactNode, RefObject } from 'react'
+import { pictureFileAddress, startComment } from './api.ts'
+import type { CommentSpot, Group, Page, Picture, ProjectData } from './api.ts'
+import {
+  CommentCard,
+  CommentIcon,
+  FloatingCard,
+  isTypingIn,
+  NewCommentCard,
+  PicturePins,
+  pinSelector,
+} from './Comments.tsx'
+import { useCommentsOnScreen } from './commentsOnScreen.ts'
+import { commentsOnPicture, commentsWithPins } from './commentsOnWall.ts'
 import { useCopyButton } from './copyText.ts'
 import { playClosing, playOpening, playStep } from './largeViewMotion.ts'
 import { keepWithinLimits, openingScale, zoomLimits } from './largeViewSize.ts'
@@ -14,7 +25,7 @@ import { addressOf, historyState, navigate } from './router.ts'
 // size of the others and scrolls. Pinching zooms it. The page stays visible behind a dark veil, and the picture grows
 // out of its tile as it opens and shrinks back into it as it closes, so it never looks like a page of its own. Close,
 // a click anywhere but the picture, and Esc close it; the side buttons and the arrow keys step through the page in
-// reading order.
+// reading order. Comment, or C, starts a comment: click its spot, then type it. Its pin stays on that spot.
 
 /** A picture on a page, with the group it's in (null for a loose picture). */
 export type PlacedPicture = { picture: Picture; group: Group | null }
@@ -24,6 +35,17 @@ type PinchedZoom = { picturePath: string; scale: number }
 
 /** A point on the picture, as shares of its width and height, and where in the window it should stay. */
 type PointOnPicture = { clientX: number; clientY: number; shareAcross: number; shareDown: number }
+
+/** A comment being written on the picture: first its spot is chosen, then it's typed beside its pin. */
+type NewPictureComment = {
+  isPlacingPin: boolean
+  draftSpot: CommentSpot | null
+  isWriting: boolean
+  start(): void
+  placePin(spot: CommentSpot): void
+  cancel(): void
+  send(text: string): Promise<void>
+}
 
 const NO_ZOOM: ZoomLimits = { smallest: 1, largest: 1 }
 
@@ -50,9 +72,15 @@ export function LargeView(props: {
   const next = readingOrder[index + 1]
   const shownAddress = shown ? pictureAddress(project, page, shown.group, shown.picture) : null
   const viewRef = useRef<HTMLDivElement>(null)
-  const pictureRef = useRef<HTMLImageElement>(null)
+  const pictureRef = useRef<HTMLDivElement>(null)
   const isClosing = useRef(false)
   const [copied, copy] = useCopyButton()
+  const { openCommentId, pinsHidden, closeComment } = useCommentsOnScreen()
+  const newComment = useNewPictureComment(project, page, shown)
+  const commentsHere = shown ? commentsOnPicture(project.comments, page, shown.group, shown.picture) : []
+  const pinnedComments = commentsWithPins(commentsHere, pinsHidden, openCommentId)
+  const openCardComment = commentsHere.find((comment) => comment.id === openCommentId) ?? null
+  const hasCommentsNotDone = commentsHere.some((comment) => comment.status !== 'done')
 
   const growPictureOutOfTile = () => {
     const view = viewRef.current
@@ -67,9 +95,24 @@ export function LargeView(props: {
     const tile = shownAddress === null ? null : findPictureTile(shownAddress)
     playClosing(view, pictureRef.current, tile).then(() => goBackToPage(project, page))
   }
-  const closeUnlessOnPictureOrButton = (event: React.MouseEvent) => {
-    const isOnPictureOrButton = (event.target as Element).closest('.large-picture, button') !== null
-    if (!isOnPictureOrButton) close()
+  // A click outside the picture closes the large view, and one on the picture closes an open card. While a comment is
+  // being written, only its own Cancel and Esc drop it.
+  const answerClick = (event: React.MouseEvent) => {
+    const target = event.target as Element
+    const isOnCardOrButton = target.closest('.comment-card, button, .comment-pin') !== null
+    const isOnPicture = target.closest('.large-picture') !== null
+    if (isOnCardOrButton || newComment.draftSpot !== null) return
+    if (newComment.isPlacingPin) {
+      if (!isOnPicture) newComment.cancel()
+      return
+    }
+    if (openCardComment) closeComment()
+    else if (!isOnPicture) close()
+  }
+  const pressEscape = () => {
+    if (newComment.isWriting) newComment.cancel()
+    else if (openCardComment) closeComment()
+    else close()
   }
   const stepTo = (target: PlacedPicture | undefined) => {
     if (!target || isClosing.current) return
@@ -77,7 +120,13 @@ export function LargeView(props: {
     navigate(address, { replace: true, state: historyState() })
   }
 
-  useKeys({ Escape: close, ArrowLeft: () => stepTo(previous), ArrowRight: () => stepTo(next) })
+  useKeys({
+    Escape: pressEscape,
+    ArrowLeft: () => stepTo(previous),
+    ArrowRight: () => stepTo(next),
+    c: newComment.start,
+    C: newComment.start,
+  })
   usePreloadedPictures(project.slug, [previous?.picture, next?.picture])
   useSlideInOnStep(pictureRef, index)
   useFocusOnOpen(viewRef)
@@ -91,7 +140,7 @@ export function LargeView(props: {
       aria-modal="true"
       aria-label="Picture"
       tabIndex={-1}
-      onClick={closeUnlessOnPictureOrButton}
+      onClick={answerClick}
     >
       <div className="large-veil" />
       {shown ? (
@@ -100,6 +149,8 @@ export function LargeView(props: {
           picture={shown.picture}
           pictureRef={pictureRef}
           onFirstFit={growPictureOutOfTile}
+          pins={<PicturePins comments={pinnedComments} draftSpot={newComment.draftSpot} />}
+          onPlacePin={newComment.isPlacingPin ? newComment.placePin : null}
         />
       ) : (
         <p className="large-missing">This picture isn’t here any more.</p>
@@ -117,6 +168,7 @@ export function LargeView(props: {
           )}
         </p>
         <div className="large-actions">
+          {shown && <CommentButtons newComment={newComment} hasCommentsNotDone={hasCommentsNotDone} />}
           {shown && (
             <button
               type="button"
@@ -134,8 +186,96 @@ export function LargeView(props: {
       </header>
       {previous && <StepButton direction="previous" onClick={() => stepTo(previous)} />}
       {next && <StepButton direction="next" onClick={() => stepTo(next)} />}
+      {openCardComment && (
+        <FloatingCard anchorSelector={largePinSelector(openCardComment.id)} className="large-chrome">
+          <CommentCard comment={openCardComment} onClose={closeComment} />
+        </FloatingCard>
+      )}
+      {shown && newComment.draftSpot && (
+        <NewCommentCard
+          anchorSelector={largePinSelector('draft')}
+          title={[...titleParts, shown.picture.label].join(' › ')}
+          className="large-chrome"
+          onSend={newComment.send}
+          onCancel={newComment.cancel}
+        />
+      )}
     </div>
   )
+}
+
+// The page behind shows the same pins on its tiles, so a card here looks only on the large picture for its pin.
+function largePinSelector(commentId: string): string {
+  return `.large-picture ${pinSelector(commentId)}`
+}
+
+// While a pin is being placed, the header says what to do and offers Cancel instead of Comment.
+function CommentButtons(props: { newComment: NewPictureComment; hasCommentsNotDone: boolean }) {
+  const { newComment, hasCommentsNotDone } = props
+  const { pinsHidden, setPinsHidden } = useCommentsOnScreen()
+  if (newComment.isPlacingPin) {
+    return (
+      <>
+        <p className="large-hint">Click the spot the comment is about</p>
+        <button type="button" className="large-button" title="Cancel (Esc)" onClick={newComment.cancel}>
+          Cancel
+        </button>
+      </>
+    )
+  }
+  return (
+    <>
+      {!newComment.isWriting && (
+        <button type="button" className="large-button" title="Comment (C)" onClick={newComment.start}>
+          <CommentIcon />
+          Comment
+        </button>
+      )}
+      {hasCommentsNotDone && (
+        <button type="button" className="large-button" onClick={() => setPinsHidden(!pinsHidden)}>
+          {pinsHidden ? 'Show pins' : 'Hide pins'}
+        </button>
+      )}
+    </>
+  )
+}
+
+function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPicture | undefined): NewPictureComment {
+  const { openCommentId, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
+  const [isPlacingPin, setIsPlacingPin] = useState(false)
+  const [draftSpot, setDraftSpot] = useState<CommentSpot | null>(null)
+  const picturePath = shown?.picture.path ?? null
+
+  // A comment being written belongs to the picture it was started on.
+  useEffect(() => {
+    setIsPlacingPin(false)
+    setDraftSpot(null)
+  }, [picturePath])
+
+  const start = () => {
+    if (!shown) return
+    if (openCommentId !== null) closeComment()
+    setDraftSpot(null)
+    setIsPlacingPin(true)
+  }
+  const placePin = (spot: CommentSpot) => {
+    setIsPlacingPin(false)
+    setDraftSpot(spot)
+  }
+  const cancel = () => {
+    setIsPlacingPin(false)
+    setDraftSpot(null)
+  }
+  const send = async (text: string) => {
+    if (!shown || !draftSpot) return
+    const target = { page: page.slug, group: shown.group?.slug ?? null, picture: shown.picture.slug }
+    const { id } = await startComment(project.slug, { target, spot: draftSpot, text })
+    await reloadProject()
+    setDraftSpot(null)
+    openCommentHere(id)
+  }
+  const isWriting = isPlacingPin || draftSpot !== null
+  return { isPlacingPin, draftSpot, isWriting, start, placePin, cancel, send }
 }
 
 // The picture on its stage, which fills the window and scrolls whenever the picture is bigger than its room. The
@@ -144,10 +284,13 @@ export function LargeView(props: {
 function ZoomablePicture(props: {
   project: ProjectData
   picture: Picture
-  pictureRef: RefObject<HTMLImageElement | null>
+  pictureRef: RefObject<HTMLDivElement | null>
   onFirstFit: () => void
+  pins: ReactNode
+  /** Set while a new comment's spot is being chosen: a click on the picture places its pin there. */
+  onPlacePin: ((spot: CommentSpot) => void) | null
 }) {
-  const { project, picture, pictureRef, onFirstFit } = props
+  const { project, picture, pictureRef, onFirstFit, pins, onPlacePin } = props
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const room = useRoomForPicture(stageRef, frameRef)
@@ -191,6 +334,13 @@ function ZoomablePicture(props: {
     onFirstFit()
   }, [room, onFirstFit])
 
+  // The spot is measured from the top left corner in shares of the picture's width, both across and down.
+  const placePinWhereClicked = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!onPlacePin) return
+    const box = event.currentTarget.getBoundingClientRect()
+    onPlacePin({ across: (event.clientX - box.left) / box.width, down: (event.clientY - box.top) / box.width })
+  }
+
   return (
     <div
       className="large-stage"
@@ -200,14 +350,21 @@ function ZoomablePicture(props: {
       onScroll={(event) => markWhetherScrolledDown(event.currentTarget)}
     >
       <div className="large-frame" ref={frameRef}>
-        <img
+        <div
           ref={pictureRef}
           className={canBeSized ? 'large-picture' : 'large-picture unknown-size'}
-          src={pictureFileAddress(project.slug, picture)}
-          width={shownWidth}
-          height={canBeSized ? Math.round(ownSize.height * scale) : undefined}
-          alt={picture.label}
-        />
+          data-placing-pin={onPlacePin ? '' : undefined}
+          onClick={placePinWhereClicked}
+        >
+          <img
+            src={pictureFileAddress(project.slug, picture)}
+            width={shownWidth}
+            height={canBeSized ? Math.round(ownSize.height * scale) : undefined}
+            alt={picture.label}
+            draggable={false}
+          />
+          {pins}
+        </div>
       </div>
     </div>
   )
@@ -263,7 +420,7 @@ function goBackToPage(project: ProjectData, page: Page): void {
 }
 
 // Stepping slides the next picture in from the side you're heading to.
-function useSlideInOnStep(pictureRef: RefObject<HTMLImageElement | null>, index: number): void {
+function useSlideInOnStep(pictureRef: RefObject<HTMLElement | null>, index: number): void {
   const previousIndex = useRef(index)
   useLayoutEffect(() => {
     const direction = Math.sign(index - previousIndex.current)
@@ -363,7 +520,7 @@ function useKeys(actions: Record<string, () => void>): void {
     function onKeyDown(event: KeyboardEvent) {
       const action = latestActions.current[event.key]
       const hasModifier = event.metaKey || event.ctrlKey || event.altKey
-      if (!action || hasModifier) return
+      if (!action || hasModifier || isTypingIn(event.target)) return
       event.preventDefault()
       action()
     }

@@ -14,9 +14,13 @@ export async function findPicturesFolder(openedFolder: string): Promise<string> 
 
 /** Named after the opened folder; a `screenwall` folder opened directly takes its parent folder's name. */
 export function projectNameFor(openedFolder: string): string {
-  const folderName = path.basename(openedFolder)
-  const isPicturesFolderItself = folderName.toLowerCase() === PICTURES_FOLDER_NAME
-  return (isPicturesFolderItself ? path.basename(path.dirname(openedFolder)) : folderName) || openedFolder
+  return path.basename(appFolderFor(openedFolder)) || openedFolder
+}
+
+/** The folder a project is named after: the opened folder, or its parent if it's a `screenwall` folder itself. */
+export function appFolderFor(openedFolder: string): string {
+  const isPicturesFolderItself = path.basename(openedFolder).toLowerCase() === PICTURES_FOLDER_NAME
+  return isPicturesFolderItself ? path.dirname(openedFolder) : openedFolder
 }
 
 /** What "Copy path" puts before a picture's path: "screenwall/" from the opened folder, or the full path. */

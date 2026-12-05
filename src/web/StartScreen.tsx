@@ -4,7 +4,8 @@ import { loadStartScreen, openFolder, pickFolder, removeRecentProject } from './
 import type { RecentProjectSummary, StartScreenData } from './api.ts'
 import { Link } from './Link.tsx'
 import { addressOf, historyState, navigate } from './router.ts'
-import { formatTimeAgo, useNow } from './time.ts'
+import { formatTimeAgo } from './time.ts'
+import { useNow } from './useNow.ts'
 
 /** Open a folder, or one of the recent projects. */
 export function StartScreen() {

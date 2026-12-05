@@ -1,6 +1,6 @@
 ---
 name: screenwall
-description: Screenwall pictures, an app's screens drawn into the `screenwall` folder at its repo's root and shown side by side. Use when asked to make them for an app, to add or change a screen, state or prototype on Screenwall, to look at them, or when given a picture path like `screenwall/1_current/2_home/1_blocking.png`.
+description: Screenwall pictures, an app's screens drawn into the `screenwall` folder at its repo's root and shown side by side. Use when asked to make them for an app, to add or change a screen, state or prototype on Screenwall, to look at them, to address Screenwall comments, or when given a picture path like `screenwall/1_current/2_home/1_blocking.png`.
 ---
 
 # Screenwall
@@ -55,6 +55,26 @@ under the label you meant and at the same scale as the rest, and nothing shows a
 
 If `screenwall` isn't found, `npm run skill` in Screenwall's repo puts it on the PATH. To find that repo,
 `readlink ~/.claude/skills/screenwall` shows the skill's folder inside it.
+
+## Address comments
+
+The user leaves comments in Screenwall on a spot of a picture, a group or a page, and you answer them with
+`screenwall comments`, run in the app's folder. Change comments only through that command; its `--help` has the rest.
+
+1. Run `screenwall comments` to list the comments waiting on you, or `screenwall comments current/settings` for only
+   the part the user gave you. Each comes with an id, the picture's path now, a copy of the picture as it was when the
+   comment was written (`Then:`), the spot, and every message.
+2. Fix each comment in the screen's code and draw the pictures again, in whatever order suits the work. Open the
+   comment's copy to see what it meant: a pin marks a spot, and a redraw since may have moved what was there.
+3. Look at each fix in the picture you drew, then answer with the id as listed: `ready` with what you changed once the
+   picture shows the fix, or `reply` with a question when the comment is unclear, or with why you can't do it.
+4. When you rename a picture, group or page, move its comments with it:
+   `screenwall comments move current/settings/password_set current/settings/password_saved`.
+5. If an answer is refused because the user changed the comment since you listed it, take in what changed and answer
+   again with the new id the command prints.
+
+Done when one more `screenwall comments` at the end, for the same part if you were given one, says no comments wait
+on you: comments that came in while you worked are yours too.
 
 ## Point at pictures
 

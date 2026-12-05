@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, loadProject, projectChangesAddress, recordProjectOpened } from './api.ts'
 import type { Page, ProjectData } from './api.ts'
+import { CommentIcon } from './Comments.tsx'
+import { CommentsContext, useCommentsOnScreen, useCommentsOnScreenState } from './commentsOnScreen.ts'
+import { commentsAnywhereOnPage, countOpenComments } from './commentsOnWall.ts'
+import type { OpenCommentCount } from './commentsOnWall.ts'
+import { CommentsPage } from './CommentsPage.tsx'
 import { EmptyProject } from './EmptyProject.tsx'
 import { LargeView } from './LargeView.tsx'
 import { Link } from './Link.tsx'
@@ -11,33 +16,48 @@ import { ProjectMenu } from './ProjectMenu.tsx'
 import { addressOf, navigate } from './router.ts'
 import type { ProjectRoute } from './router.ts'
 
-// A project: the list of pages on the left, the open page on the canvas, and the picture open large, if any.
+// A project: the list of pages on the left, the open page on the canvas, and the picture open large, if any. The
+// Comments page takes the canvas's place when it's open.
 
-type LiveProject = { project: ProjectData | null; problem: string | null }
+type LoadedProject = { project: ProjectData | null; problem: string | null }
+
+/** The project as loaded, kept up to date with the server, and a way to load it again at once after a change. */
+type LiveProject = LoadedProject & { reloadProject: () => Promise<void> }
 
 const CANT_REACH_SCREENWALL = 'Can’t reach Screenwall. Is it still running?'
 
 export function ProjectScreen({ route }: { route: ProjectRoute }) {
-  const { project, problem } = useLiveProject(route.project)
+  const { project, problem, reloadProject } = useLiveProject(route.project)
   if (project === null) return problem ? <p className="screen-problem">{problem}</p> : null
-  return <ProjectView project={project} route={route} problem={problem} />
+  return <ProjectView project={project} route={route} problem={problem} reloadProject={reloadProject} />
 }
 
-function ProjectView({ project, route, problem }: { project: ProjectData; route: ProjectRoute; problem: string | null }) {
+function ProjectView(props: {
+  project: ProjectData
+  route: ProjectRoute
+  problem: string | null
+  reloadProject: () => Promise<void>
+}) {
+  const { project, route, problem, reloadProject } = props
   const canvasRef = useRef<HTMLElement>(null)
   const [size, changeSize] = usePictureSize(project.slug, project.pictureSize)
   const scale = size / 100
   const rememberZoomAnchor = useZoomAnchor(canvasRef, scale)
-  const page = findPage(project.pages, route.page)
+  const isCommentsPage = route.page === project.commentsPageSlug
+  const page = isCommentsPage ? null : findPage(project.pages, route.page)
   const isPictureOpenLarge = page !== null && route.picture !== null
+  const commentsOnScreen = useCommentsOnScreenState(project, route.comment, reloadProject)
   usePinch((factor, clientX, clientY) => {
-    // A picture open large takes the pinch itself; the page behind it keeps its size.
-    if (isPictureOpenLarge) return
+    // A picture open large takes the pinch itself; the page behind it keeps its size. The Comments page has no
+    // pictures to size.
+    if (isPictureOpenLarge || isCommentsPage) return
     rememberZoomAnchor(clientX, clientY)
     changeSize((previous) => previous * factor)
   })
   const hasPictures = project.pages.some(pageHasPictures)
-  useDocumentTitle(page ? `${page.label} – ${project.name}` : project.name)
+  const hasCommentsNotDone = project.comments.some((comment) => comment.status !== 'done')
+  const screenName = isCommentsPage ? 'Comments' : page?.label
+  useDocumentTitle(screenName ? `${screenName} – ${project.name}` : project.name)
 
   if (!project.folderExists) {
     return (
@@ -59,30 +79,44 @@ function ProjectView({ project, route, problem }: { project: ProjectData; route:
     changeSize(() => value)
   }
 
+  // With one page, the page list only shows on the Comments page, as the way back.
+  const showsPageList = project.pages.length > 1 || isCommentsPage
+
   return (
-    <div className="project">
-      <aside className="sidebar">
-        <ProjectMenu project={project} />
-        {project.pages.length > 1 && <PageList project={project} currentPage={page} />}
-        <SizeSlider size={size} onChange={changeSizeWithSlider} />
-      </aside>
-      {page ? (
-        <PageCanvas project={project} page={page} scale={scale} canvasRef={canvasRef} />
-      ) : (
-        <PageNotFound project={project} pageSlug={route.page ?? ''} />
-      )}
-      {page && route.picture !== null && (
-        <LargeView project={project} page={page} groupSlug={route.group} pictureSlug={route.picture} />
-      )}
-      {problem && <p className="connection-problem">{problem}</p>}
-    </div>
+    <CommentsContext.Provider value={commentsOnScreen}>
+      <div className="project">
+        <aside className="sidebar">
+          <ProjectMenu project={project} />
+          {showsPageList && <PageList project={project} currentPage={page} />}
+          <div className="sidebar-bottom">
+            <CommentsLink project={project} isCurrent={isCommentsPage} />
+            {hasCommentsNotDone && <PinsToggle />}
+            {!isCommentsPage && <SizeSlider size={size} onChange={changeSizeWithSlider} />}
+          </div>
+        </aside>
+        {isCommentsPage ? (
+          <CommentsPage project={project} />
+        ) : page ? (
+          <PageCanvas project={project} page={page} scale={scale} canvasRef={canvasRef} />
+        ) : (
+          <PageNotFound project={project} pageSlug={route.page ?? ''} />
+        )}
+        {page && route.picture !== null && (
+          <LargeView project={project} page={page} groupSlug={route.group} pictureSlug={route.picture} />
+        )}
+        {problem && <p className="connection-problem">{problem}</p>}
+      </div>
+    </CommentsContext.Provider>
   )
 }
 
-// Loads the project, then reloads it whenever the server says its pictures changed. A hidden tab stops listening,
-// so background tabs don't hold connections, and catches up when it's shown again.
+// Loads the project, then reloads it whenever the server says its pictures or comments changed. A hidden tab stops
+// listening, so background tabs don't hold connections, and catches up when it's shown again.
 function useLiveProject(slug: string): LiveProject {
-  const [state, setState] = useState<LiveProject>({ project: null, problem: null })
+  const [state, setState] = useState<LoadedProject>({ project: null, problem: null })
+  const reloadNow = useRef(async () => {})
+  // A change made on this page shows as soon as it's saved, without waiting for the server's notice.
+  const reloadProject = useCallback(() => reloadNow.current(), [])
 
   useEffect(() => {
     let isCurrent = true
@@ -122,6 +156,7 @@ function useLiveProject(slug: string): LiveProject {
       else if (changes === null) listenForChanges()
     }
 
+    reloadNow.current = reloadProject
     reloadProject()
     recordProjectOpened(slug).catch(() => {})
     listenForChanges()
@@ -133,7 +168,7 @@ function useLiveProject(slug: string): LiveProject {
     }
   }, [slug])
 
-  return state
+  return { ...state, reloadProject }
 }
 
 function ProjectWithoutPages({ project, children }: { project: ProjectData; children: ReactNode }) {
@@ -157,10 +192,51 @@ function PageList({ project, currentPage }: { project: ProjectData; currentPage:
           className="page-link"
           current={page === currentPage}
         >
-          {page.label}
+          <span className="page-link-label">{page.label}</span>
+          <CommentCount openComments={countOpenComments(commentsAnywhereOnPage(project.comments, page))} />
         </Link>
       ))}
     </nav>
+  )
+}
+
+function CommentsLink({ project, isCurrent }: { project: ProjectData; isCurrent: boolean }) {
+  return (
+    <Link
+      to={addressOf(project.slug, project.commentsPageSlug)}
+      className="page-link comments-link"
+      current={isCurrent}
+    >
+      <span className="page-link-label">
+        <CommentIcon />
+        Comments
+      </span>
+      <CommentCount openComments={countOpenComments(project.comments)} />
+    </Link>
+  )
+}
+
+// Hollow while every comment waits on the agent, filled once any of them is your turn.
+function CommentCount({ openComments }: { openComments: OpenCommentCount }) {
+  const { count, isAnyYourTurn } = openComments
+  if (count === 0) return null
+  const comments = count === 1 ? '1 comment' : `${count} comments`
+  const yourTurnNote = isAnyYourTurn ? ', your turn' : ''
+  const className = isAnyYourTurn ? 'comment-count your-turn' : 'comment-count'
+  return (
+    <span className={className} title={`${comments} not done${yourTurnNote}`}>
+      {count}
+    </span>
+  )
+}
+
+function PinsToggle() {
+  const { pinsHidden, setPinsHidden } = useCommentsOnScreen()
+  return (
+    <label className="pins-toggle">
+      <input type="checkbox" checked={!pinsHidden} onChange={(event) => setPinsHidden(!event.target.checked)} />
+      Show pins
+    </label>
   )
 }
 

@@ -88,6 +88,58 @@ export function watchProjectFolder(openedFolder: string, onChange: () => void): 
   }
 }
 
+/** Calls onChange about 300 ms after a comment file changes, also when the comments folder appears or goes away. */
+export function watchCommentsFolder(commentsFolder: string, onChange: () => void): FolderWatcher {
+  let watcher: FSWatcher | null = null
+  let watchedFolderIdentity: string | null = null
+  let settleTimer: NodeJS.Timeout | undefined
+  let retryTimer: NodeJS.Timeout | undefined
+
+  startWatching()
+
+  return {
+    close() {
+      clearTimeout(settleTimer)
+      clearTimeout(retryTimer)
+      watcher?.close()
+    },
+  }
+
+  function startWatching(): void {
+    watcher?.close()
+    watcher = null
+    watchedFolderIdentity = folderIdentity(commentsFolder)
+    if (watchedFolderIdentity === null) return checkAgainLater()
+    try {
+      watcher = watch(commentsFolder, changeHappened)
+      watcher.on('error', changeHappened)
+    } catch {
+      checkAgainLater()
+    }
+  }
+
+  function changeHappened(): void {
+    clearTimeout(settleTimer)
+    settleTimer = setTimeout(changesSettled, SETTLE_DELAY_MS)
+  }
+
+  function changesSettled(): void {
+    const folderMovedOrReplaced = folderIdentity(commentsFolder) !== watchedFolderIdentity
+    if (folderMovedOrReplaced) startWatching()
+    onChange()
+  }
+
+  // Until the first comment, there's no folder to watch: look again every couple of seconds.
+  function checkAgainLater(): void {
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => {
+      startWatching()
+      const folderAppeared = watchedFolderIdentity !== null
+      if (folderAppeared) onChange()
+    }, MISSING_FOLDER_CHECK_MS)
+  }
+}
+
 function isWithinWatchedLevels(fileName: string | null): boolean {
   if (fileName === null) return true
   const parts = fileName.split(/[\\/]/).filter(Boolean)

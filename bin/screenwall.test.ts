@@ -69,6 +69,18 @@ describe.skipIf(!isPageBuilt)('the screenwall command', () => {
   })
 })
 
+describe('screenwall comments', () => {
+  it('lists comments in the folder it runs in, without starting Screenwall', async () => {
+    const command = spawn(process.execPath, [COMMAND, 'comments'], { cwd: path.join(workFolder, 'android') })
+    runningCommands.push(command)
+    let output = ''
+    command.stdout.on('data', (chunk) => (output += chunk))
+
+    expect(await exitCodeOf(command)).toBe(0)
+    expect(output).toContain('No comments wait on you.')
+  })
+})
+
 function exitCodeOf(command: ChildProcess): Promise<number | null> {
   if (command.exitCode !== null) return Promise.resolve(command.exitCode)
   return new Promise((resolve) => command.on('exit', resolve))

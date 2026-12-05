@@ -1,6 +1,7 @@
-# Screenwall: stage 1
+# Screenwall
 
-Agreed with Leo on 2026-11-29 and built the same day. "Screenwall" is a working name.
+Stage 1 was agreed with Leo on 2026-11-29 and built the same day. Stage 2, comments for agents, was agreed on
+2026-12-06. "Screenwall" is a working name.
 
 ## What it is
 
@@ -14,8 +15,8 @@ part of this spec.
 
 ## Rules that always hold
 
-- Screenwall never creates, changes, moves or deletes anything in a project. The only file it writes is its own
-  settings file in your home folder.
+- Screenwall never creates, changes, moves or deletes anything in a project, except in the project's `.screenwall`
+  folder, where it keeps comments. The only other file it writes is its own settings file in your home folder.
 - Only this computer can open it.
 - Anything Screenwall can't place goes last.
 - Screenwall never hides a picture without saying so.
@@ -173,6 +174,103 @@ iPhone in another), and an agent can open exactly the page it just made.
 - While a picture is open, the address includes it, so a reload keeps it open.
 - If the picture changes on disk while it's open, the large view shows the new version.
 
+## Comments
+
+Leave a comment on a picture, a group or a page, and an agent addresses it: it changes the screen's code, draws the
+picture again and answers. Screenwall writes your comments into the app's repo, agents read and answer them with the
+`screenwall comments` command, and an open page shows their answers within a second or two. An agent looks only when
+you ask it to, like "address the Screenwall comments".
+
+### Leaving a comment
+
+- On a picture: open it large, press Comment, click the spot the comment is about, type and press Send. The pin stays
+  on that spot.
+- On a group or a page: press the Comment button next to its name.
+- Only you start comments; agents answer them.
+- Every action has a button. In the large view, C starts a pin, Esc cancels, Enter sends and Shift+Enter starts a new
+  line.
+
+### What a comment is on
+
+- A comment finds its picture by the page, group and picture names without order numbers or file extension, the parts
+  of the picture's address, like `current/settings/password_set`. A group comment uses the page and group names, a page
+  comment the page name. Renumbering, drawing again or switching from PNG to WebP keeps the link; renaming doesn't.
+- The spot is measured from the picture's top left corner in shares of the picture's width, both across and down. A
+  screen drawn whole that grows taller keeps its pins on what's above the change, and a change of pixel density keeps
+  them where they were.
+- A comment on a picture keeps a copy of the picture as it was when the comment was written. Comments on the same
+  version of a picture share one copy. When an agent marks a comment ready for review, its card shows the picture then
+  and now side by side.
+- A pin marks a spot, not an element on the screen. When a redraw moves things, the pin stays where it was put, and the
+  copy shows what it was on.
+- If a comment's picture, group or page is gone, the comment waits in the Not found list until you mark it done, and
+  finds its picture again by itself if the picture comes back. A render that fails halfway can't wipe out comments.
+
+### Whose turn it is
+
+- A comment waits on whoever didn't write last. Your comment or your reply puts it on the agent; any answer from the
+  agent puts it on you.
+- The agent marks a comment Ready for review once it has drawn the picture again and seen the fix. Otherwise it answers
+  with a question, or with why it can't.
+- Only you mark a comment Done. Done comments leave the page and wait in the Done list; replying to one, or its Open
+  again button, opens it again. Clear empties the Done list, deleting those comments and the copies no other comment uses, after asking once.
+- While a comment waits on the agent, it shows when an agent last read it, like "Agent read this 4 minutes ago".
+  Nothing is locked: if you add, change or finish something in a comment after an agent read it, the agent's answer is
+  refused and it's shown what changed. That also stops a second agent from answering a comment another one answered.
+- You can add messages at any time, and change or delete any of yours the agent hasn't answered yet. Deleting a
+  comment's only message deletes the comment.
+
+### How comments look
+
+- Pins are black and white, with a black and a white ring, so they show on light and dark screens. A filled pin is
+  your turn: a check mark for ready for review, a question mark for a question. A hollow pin waits on the agent, and
+  shows three dots once an agent has read it.
+- A picture's pins sit at their spots, both on the page and in the large view. Group and page comments sit next to the
+  group's or page's name.
+- A comment opens as a card next to its pin, on whichever side has room.
+- Messages show markdown, like notes, and are signed "You" or "Agent".
+- One toggle in the sidebar, and a button in the large view, hide all pins. Screenwall remembers it for each project.
+- Each page in the sidebar shows how many of its comments aren't done, in a filled badge when any of them is your turn.
+- A Comments entry at the bottom of the sidebar opens a page with every comment in the project: your turn, waiting on
+  the agent, Not found, and Done. The entry shows how many comments aren't done in the whole project. The Comments page
+  also shows comments while pins are hidden.
+- Each comment has its own address: its picture's or page's address plus `?comment=` and its id, like
+  `…/current/settings/password_set?comment=k3x9m2`. The Comments page is `…/comments`, made unique the way Unsorted's
+  address is.
+- A comment file Screenwall can't read shows on the Comments page as unreadable, rather than disappearing.
+
+### Where comments are kept
+
+- In `.screenwall/comments/`, in the folder the project is named after: the folder you opened, or its parent if you
+  opened a `screenwall` folder. Each comment is a JSON file; the copies of pictures are in `pictures/` beside them,
+  named after their content.
+- When Screenwall makes `.screenwall`, it puts a `.gitignore` in it that ignores everything, so comments stay out of
+  commits. An app that wants its comments in git deletes that file; Screenwall doesn't put it back.
+- Agents change comments only through the command, never by editing the files.
+- Comments belong to one checkout. An agent working in another worktree of the same repo sees none.
+
+### The command for agents
+
+- `screenwall comments`, run in the app's folder, lists the comments waiting on an agent. `screenwall comments
+  current/settings` lists only those on one page, group or picture, named by its address, so two agents can each be
+  given a part.
+- For each comment it prints an id, what the comment is on (the picture's path now, as Copy path gives it, or the
+  group's or page's folder), the spot in pixels and in words, the copy's path, and every message. Its last line counts
+  the comments waiting on you. Listing records that an agent read them.
+- `screenwall comments reply <id> <text>` answers with a question or a reason. `screenwall comments ready <id> <text>`
+  answers with what changed and marks the comment ready for review. `screenwall comments move <address> <new address>`
+  moves every comment on a picture, group or page to its new name, for an agent that renames one. Their ids stay
+  valid, so a move doesn't spoil an answer.
+- The id ends in how many times the comment has changed, like `k3x9m2@3`, which is how the command tells whether a
+  comment changed since the agent read it.
+- The command works on the files directly, whether or not Screenwall is running.
+
+### Not planned
+
+- Pushing a comment into a running agent session. The agent looks when you ask.
+- Tying a comment to an element on the screen, which would need every app to export where each element sits.
+- Replies inside replies, comments started by agents, and agents splitting comments between themselves.
+
 ## The skill for agents
 
 - `npm run skill` adds a skill named `screenwall` for Claude Code to `~/.claude/skills`, as a link to
@@ -182,14 +280,12 @@ iPhone in another), and an agent can open exactly the page it just made.
   leo-applock-android and leo-applock-ios do, look at the result with `screenwall . --no-open`, and name pictures by
   their paths. The rules stay in guide.md, which the skill's folder links to, so there is one copy of them.
 - Other agents are still pointed at guide.md, as the empty project's sentence does.
+- The skill also says how to address comments: list them, fix and draw again in any order, using each comment's copy
+  to see what it meant, look at each fix, then mark it ready for review or answer why not. An agent that renames a
+  picture moves its comments along, and lists the comments again before finishing, to take ones that came in meanwhile.
 
-## Not in stage 1
+## Not built yet
 
-- **Comments.** The plan: pin a comment to a spot on a picture, like "Remove app is too close to the edge" near the
-  bottom of Settings › Password set. Screenwall saves comments to a file in the app's repo, outside any folder the app
-  empties before making pictures, so agents can read them and act on them. A comment finds its picture by its page,
-  group and picture names without order numbers, so reordering and re-rendering don't break the link. Not planned:
-  linking a comment to a real element on the screen, which would need every app to export where each element sits.
 - **What changed** since the pictures were last made.
 - **The Android, iPhone and Mac versions of a screen side by side.** Until then, use two tabs.
 - **Viewing on a phone or sharing a link**, for example as an export of plain files.
@@ -212,20 +308,28 @@ iPhone in another), and an agent can open exactly the page it just made.
   and tests cover every rule in guide.md with small made-up folders. File types match without regard to case, so
   `.PNG` counts.
 - **Watching:** watch the pictures folder, react only to changes in its top three levels, and wait about 300 ms after
-  the last change before telling the page.
+  the last change before telling the page. Watch `.screenwall/comments/` the same way.
+- **Comments:** `src/server/comments.ts` reads and writes the comment files, and both the server and the
+  `screenwall comments` command (`src/server/commentsCommand.ts`) use it, so the rules live in one place, covered by
+  tests. Each change reads the comment
+  fresh and replaces its whole file at once, so the page and an agent writing at the same moment can't leave half a
+  file.
 - **Folder picker:** on the Mac, the server asks macOS to show its folder picker (`osascript` with `choose folder`)
   and brings it to the front. Elsewhere, the start screen shows a field to type a path.
 - **Safety:** listen on 127.0.0.1 only. Hand out a file only if, after following links, it is inside an opened
   project's pictures folder and is a picture or a note. Screenwall's own routes start with `/_screenwall/`, so no
   project name can clash with them. Counting skipped pictures stops after a fixed number of files, so opening a huge
-  folder by mistake stays fast.
+  folder by mistake stays fast. Comments are written only into `.screenwall`, and taken only from Screenwall's own
+  page, by the same checks as every other change. Copies of pictures are handed out only from
+  `.screenwall/comments/pictures/`, by names made of their content's hash.
 - **Port:** 4100. If another Screenwall is already there, reuse it; if something else is, take the next free port.
 - **Installing:** `package.json` lists `bin/screenwall.ts` as the `screenwall` command; `npm link` in this repo makes
   it work in any folder.
 - **Mac app:** `mac/make-app.sh` compiles `mac/Screenwall.applescript` into an app that stays open, with
   `mac/run-screenwall.sh` inside it. The script starts the command in the background and keeps its process number in
   `~/Library/Caches/Screenwall/server.pid`, so quitting stops only that one. `mac/draw-icon.swift` draws the icon.
-- **Settings file:** recent projects and each project's picture size, in `~/.config/screenwall/settings.json`.
+- **Settings file:** recent projects, and each project's picture size and whether its pins are hidden, in
+  `~/.config/screenwall/settings.json`.
 - **Example project:** `examples/demo/screenwall/` holds placeholder pictures that exercise every rule: several pages,
   groups, notes, loose pictures, a folder inside a group, a GIF and a wide Mac-window picture. Tests use it, and it's
   what you open to try Screenwall out.
@@ -250,4 +354,11 @@ examples/demo/        the example project
 - Replacing a picture in the example project updates an open page within two seconds, with the scroll position kept.
 - A file outside an opened pictures folder can't be fetched from the server.
 - A new Claude Code session in an app's repo uses the skill when asked to put a screen on Screenwall.
+- The tests pass.
+
+## Stage 2 is done when
+
+- A comment pinned to a picture in the example project shows in `screenwall comments`, and an answer given with the
+  command shows on the open page within two seconds.
+- An answer to a comment that changed since the agent read it is refused.
 - The tests pass.

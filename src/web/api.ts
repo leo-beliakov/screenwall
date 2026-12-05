@@ -1,9 +1,14 @@
+import type { CommentMessage, CommentSpot, CommentTarget, ShownComment } from '../server/comments.ts'
 import type { Group, Page, Picture } from '../server/readFolder.ts'
 import type { ProjectData, RecentProjectSummary, StartScreenData } from '../server/server.ts'
 
 // Talking to Screenwall's server. Its routes all start with /_screenwall/, so no project name clashes with them.
 
 export type { Group, Page, Picture, ProjectData, RecentProjectSummary, StartScreenData }
+export type { CommentMessage, CommentSpot, CommentTarget, ShownComment }
+
+/** A comment as the page sends it: what it's on, the spot when that's a picture, and the first message. */
+export type NewCommentRequest = { target: CommentTarget; spot: CommentSpot | null; text: string }
 
 /** A request the server answered with an error, with the message it gave. */
 export class ApiError extends Error {
@@ -46,6 +51,47 @@ export function recordProjectOpened(slug: string): Promise<void> {
   return requestJson(`${API}/projects/${encodeURIComponent(slug)}/opened`, { method: 'POST', body: {} })
 }
 
+export function startComment(projectSlug: string, newComment: NewCommentRequest): Promise<{ id: string }> {
+  return requestJson(commentsAddress(projectSlug), { method: 'POST', body: newComment })
+}
+
+export function addCommentMessage(projectSlug: string, commentId: string, text: string): Promise<void> {
+  return requestJson(`${commentsAddress(projectSlug, commentId)}/messages`, { method: 'POST', body: { text } })
+}
+
+export function editCommentMessage(
+  projectSlug: string,
+  commentId: string,
+  messageId: string,
+  text: string,
+): Promise<void> {
+  const address = `${commentsAddress(projectSlug, commentId)}/messages/${encodeURIComponent(messageId)}`
+  return requestJson(address, { method: 'PUT', body: { text } })
+}
+
+export function deleteCommentMessage(projectSlug: string, commentId: string, messageId: string): Promise<void> {
+  const address = `${commentsAddress(projectSlug, commentId)}/messages/${encodeURIComponent(messageId)}`
+  return requestJson(address, { method: 'DELETE' })
+}
+
+export function setCommentDone(projectSlug: string, commentId: string, isDone: boolean): Promise<void> {
+  return requestJson(`${commentsAddress(projectSlug, commentId)}/done`, { method: 'PUT', body: { isDone } })
+}
+
+export function clearDoneComments(projectSlug: string): Promise<{ clearedCount: number }> {
+  return requestJson(`${commentsAddress(projectSlug)}/clear-done`, { method: 'POST', body: {} })
+}
+
+export function saveCommentsHidden(projectSlug: string, hidden: boolean): Promise<void> {
+  const address = `${API}/projects/${encodeURIComponent(projectSlug)}/comments-hidden`
+  return requestJson(address, { method: 'PUT', body: { hidden } })
+}
+
+/** The copy of a picture a comment keeps. It's named after its content, so it never changes. */
+export function commentCopyAddress(projectSlug: string, copyName: string): string {
+  return `/_screenwall/copies/${encodeURIComponent(projectSlug)}/${encodeURIComponent(copyName)}`
+}
+
 export function projectChangesAddress(slug: string): string {
   return `${API}/projects/${encodeURIComponent(slug)}/events`
 }
@@ -54,6 +100,11 @@ export function projectChangesAddress(slug: string): string {
 export function pictureFileAddress(projectSlug: string, picture: Picture): string {
   const encodedPath = picture.path.split('/').map(encodeURIComponent).join('/')
   return `/_screenwall/files/${encodeURIComponent(projectSlug)}/${encodedPath}?v=${picture.version}`
+}
+
+function commentsAddress(projectSlug: string, commentId?: string): string {
+  const address = `${API}/projects/${encodeURIComponent(projectSlug)}/comments`
+  return commentId === undefined ? address : `${address}/${encodeURIComponent(commentId)}`
 }
 
 type RequestOptions = { method?: string; body?: unknown; keepalive?: boolean }

@@ -60,8 +60,8 @@ Device owner), then "Home", then "Settings".
   names come first, lowest number first (2 before 10); names without a number follow, A to Z. `2-step_check` has no
   underscore after its number, so it shows as "2-step check" and sorts with the names without a number.
 - Folders follow the same rules as pictures.
-- Keep names stable. A name is how people and agents point at a picture, and later how comments will find it.
-  Renumbering to change the order is fine; renaming is for when the meaning changes.
+- Keep names stable. A name is how people and agents point at a picture, and how comments find it. Renumbering to
+  change the order is fine; renaming is for when the meaning changes.
 
 ## Picture files
 
@@ -105,6 +105,12 @@ screenwall .
 
 An open Screenwall page updates by itself within a second or two of pictures changing. Agents can run
 `screenwall . --no-open` and open the address it prints in their own browser.
+
+## Comments
+
+In Screenwall you can leave comments on pictures, groups and pages for agents to address. They're kept in
+`.screenwall/comments/` at the repo's root, next to `screenwall/`, so a render that empties `screenwall/` leaves them
+alone. Agents read and answer them with `screenwall comments`.
 
 ## Pointing an agent at a picture
 

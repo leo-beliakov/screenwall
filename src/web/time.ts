@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react'
-
-// "Made 5 minutes ago": how fresh a page's pictures are.
+// "Made 5 minutes ago": how long ago something happened. Plain TypeScript, so the `screenwall` command can use it too.
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -22,16 +20,6 @@ export function formatTimeAgo(time: number, now: number): string {
   const isThisYear = date.getFullYear() === new Date(now).getFullYear()
   const dayAndMonth = `${date.getDate()} ${MONTHS[date.getMonth()]}`
   return isThisYear ? `on ${dayAndMonth}` : `on ${dayAndMonth} ${date.getFullYear()}`
-}
-
-/** The current time, refreshed every half minute so "5 minutes ago" keeps itself up to date. */
-export function useNow(intervalMs = 30_000): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(timer)
-  }, [intervalMs])
-  return now
 }
 
 function countAgo(count: number, unit: string): string {

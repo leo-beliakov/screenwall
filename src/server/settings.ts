@@ -3,15 +3,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { makeSlugsUnique } from './names.ts'
 
-// The only file Screenwall writes: recent projects and each project's picture size.
+// Screenwall's settings file: recent projects, and each project's picture size and whether its pins are hidden.
 
-/** A project in the recent list: the folder that was opened, its address part and its picture size. */
+/** A project in the recent list: the folder that was opened, its address part, its picture size and pins. */
 export type RecentProject = {
   folder: string
   name: string
   slug: string
   lastOpened: number
   pictureSize: number
+  commentsHidden: boolean
 }
 
 /** Reads and writes the settings file. Every call reads the file fresh, so two Screenwalls don't undo each other. */
@@ -21,6 +22,7 @@ export type SettingsStore = {
   recordProjectOpened(folder: string, name: string): RecentProject
   removeProject(slug: string): void
   setPictureSize(slug: string, size: number): void
+  setCommentsHidden(slug: string, hidden: boolean): void
 }
 
 type SettingsFile = { recentProjects: RecentProject[] }
@@ -40,7 +42,7 @@ export function createSettingsStore(filePath: string): SettingsStore {
     try {
       const parsed = JSON.parse(readFileSync(filePath, 'utf8'))
       const entries: unknown[] = Array.isArray(parsed?.recentProjects) ? parsed.recentProjects : []
-      return { recentProjects: entries.filter(isRecentProject).map(withPictureSizeInRange) }
+      return { recentProjects: entries.filter(isRecentProject).map(withSettingsInRange) }
     } catch {
       return { recentProjects: [] }
     }
@@ -72,7 +74,14 @@ export function createSettingsStore(filePath: string): SettingsStore {
       }
       const takenSlugs = [...RESERVED_SLUGS, ...settings.recentProjects.map((project) => project.slug)]
       const [slug] = makeSlugsUnique([name || 'project'], takenSlugs)
-      const project: RecentProject = { folder, name, slug, lastOpened: Date.now(), pictureSize: DEFAULT_PICTURE_SIZE }
+      const project: RecentProject = {
+        folder,
+        name,
+        slug,
+        lastOpened: Date.now(),
+        pictureSize: DEFAULT_PICTURE_SIZE,
+        commentsHidden: false,
+      }
       settings.recentProjects.push(project)
       writeSettings(settings)
       return project
@@ -85,12 +94,20 @@ export function createSettingsStore(filePath: string): SettingsStore {
     },
 
     setPictureSize(slug, size) {
-      const settings = readSettings()
-      const project = settings.recentProjects.find((candidate) => candidate.slug === slug)
-      if (!project) return
-      project.pictureSize = clampPictureSize(size)
-      writeSettings(settings)
+      changeProject(slug, (project) => (project.pictureSize = clampPictureSize(size)))
     },
+
+    setCommentsHidden(slug, hidden) {
+      changeProject(slug, (project) => (project.commentsHidden = hidden))
+    },
+  }
+
+  function changeProject(slug: string, change: (project: RecentProject) => void): void {
+    const settings = readSettings()
+    const project = settings.recentProjects.find((candidate) => candidate.slug === slug)
+    if (!project) return
+    change(project)
+    writeSettings(settings)
   }
 }
 
@@ -109,6 +126,8 @@ function isRecentProject(value: unknown): value is RecentProject {
   )
 }
 
-function withPictureSizeInRange(project: RecentProject): RecentProject {
-  return { ...project, pictureSize: clampPictureSize(project.pictureSize) }
+// Projects saved before a setting existed get its default.
+function withSettingsInRange(project: RecentProject): RecentProject {
+  const pictureSize = clampPictureSize(project.pictureSize)
+  return { ...project, pictureSize, commentsHidden: project.commentsHidden === true }
 }

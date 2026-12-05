@@ -304,11 +304,27 @@ a.recent-link:hover {
   gap: 2px;
 }
 
+/* A page's name, with how many of its comments aren't done beside it. */
 .page-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   text-decoration: none;
   padding: 5px 8px;
   border-radius: 6px;
   overflow-wrap: anywhere;
+}
+
+.page-link-label {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-link-label svg {
+  flex: none;
 }
 
 .page-link:hover {
@@ -320,8 +336,52 @@ a.recent-link:hover {
   font-weight: 600;
 }
 
-.size-control {
+/* The Comments entry, the pins toggle and the size slider sit at the bottom of the sidebar. */
+.sidebar-bottom {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.comment-count {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: #fff;
+  border: 1.5px solid var(--text);
+  border-radius: 9px;
+}
+
+.comment-count.your-turn {
+  color: #fff;
+  background: var(--text);
+}
+
+.pins-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text-quiet);
+  cursor: pointer;
+}
+
+.pins-toggle input {
+  margin: 0;
+  accent-color: var(--text);
+}
+
+.size-control {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -367,6 +427,14 @@ a.recent-link:hover {
 .skipped {
   max-width: var(--text-width);
   overflow-wrap: anywhere;
+}
+
+/* A page's or group's name, with its comments' pins and its Comment button beside it. */
+.title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 
 .page-title {
@@ -682,18 +750,46 @@ a.recent-link:hover {
   padding: calc(var(--large-header-height) + 8px) var(--large-side-room) 32px;
 }
 
-/* It grows from its top left corner, so the flight from its tile is a plain move and scale. */
+/* The picture with its pins over it. It grows from its top left corner, so the flight from its tile is a plain move
+   and scale, and the pins fly along. */
 .large-picture {
+  position: relative;
   display: block;
+  width: fit-content;
   background: #fff;
   outline: 1px solid rgba(255, 255, 255, 0.12);
   transform-origin: 0 0;
   cursor: default;
 }
 
-.large-picture.unknown-size {
+.large-picture > img {
+  display: block;
+}
+
+.large-picture.unknown-size > img {
   max-width: calc(100vw - 2 * var(--large-side-room));
   max-height: calc(100vh - var(--large-header-height) - 40px);
+}
+
+/* While a new comment's spot is being chosen, a click anywhere on the picture places its pin, even on another pin, and
+   a click beside the picture drops the comment rather than closing the view. */
+.large-picture[data-placing-pin] {
+  cursor: crosshair;
+}
+
+.large-picture[data-placing-pin] .comment-pin {
+  pointer-events: none;
+}
+
+.large-view:has(.large-picture[data-placing-pin]) {
+  cursor: default;
+}
+
+.large-hint {
+  margin: 0;
+  align-self: center;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
 }
 
 .large-step {
@@ -731,6 +827,392 @@ a.recent-link:hover {
   transform: translateY(-50%);
   text-align: center;
   color: rgba(255, 255, 255, 0.7);
+}
+
+/* Comments: pins, the Comment button, cards and the Comments page. Pins are black and white, with a black and a white
+   ring, so they show on light and dark screens. Filled is your turn; hollow waits on the agent. */
+
+.comment-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-quiet);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.comment-button:hover {
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.name-pins {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comment-pin {
+  --pin-size: 22px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--pin-size);
+  height: var(--pin-size);
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+  background: #fff;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 1px 5px 2px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+
+.comment-pin:hover {
+  scale: 1.12;
+}
+
+.comment-pin.your-turn {
+  color: #fff;
+  background: var(--text);
+}
+
+.comment-pin.done {
+  color: #fff;
+  background: var(--text-quiet);
+  border-color: var(--text-quiet);
+}
+
+.comment-pin[data-open] {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--text),
+    0 1px 6px 4px rgba(0, 0, 0, 0.22);
+}
+
+/* The pin of a comment being written, with a dot where it was clicked. */
+.comment-pin.draft {
+  background: radial-gradient(circle, var(--text) 0 3px, #fff 3.5px);
+  cursor: default;
+}
+
+/* Pins lie over their picture at their spots: across in shares of its width, down in widths of the picture, which
+   the overlay's width gives as cqw. A spot below the bottom of a picture that got shorter waits at its bottom. */
+.picture-frame {
+  position: relative;
+  display: block;
+}
+
+.comment-pins {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+.comment-pins > .comment-pin {
+  position: absolute;
+  left: calc(var(--across) * 100%);
+  top: min(calc(var(--down) * 100cqw), 100%);
+  translate: -50% -50%;
+  pointer-events: auto;
+}
+
+.picture-frame .comment-pin {
+  --pin-size: 18px;
+  font-size: 10px;
+}
+
+.picture-frame .comment-pin svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* A card is white wherever it is, also over the large view's dark veil. */
+.comment-card {
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  cursor: auto;
+}
+
+.comment-card :focus-visible {
+  outline-color: var(--text);
+}
+
+.comment-card.floating {
+  position: fixed;
+  z-index: 8;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+}
+
+.large-view .comment-card.floating {
+  z-index: 3;
+  border-color: transparent;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.comment-card.inline {
+  max-width: 600px;
+  scroll-margin: 24px;
+}
+
+.comment-card.inline.highlighted {
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px var(--text);
+}
+
+.comment-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.comment-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comment-card-heading {
+  min-width: 0;
+}
+
+.comment-card-target {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.comment-card-target a {
+  text-decoration: none;
+}
+
+.comment-card-target a:hover {
+  text-decoration: underline;
+}
+
+.comment-card-status {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+
+.comment-card-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: -4px -6px 0 0;
+  padding: 0;
+  color: var(--text-quiet);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.comment-card-close:hover {
+  color: var(--text);
+  background: var(--box);
+}
+
+.comment-messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The agent's messages are boxed, so a back and forth reads at a glance. */
+.comment-message.from-agent {
+  padding: 8px 10px;
+  background: var(--box);
+  border-radius: 8px;
+}
+
+.comment-message-heading {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+
+.comment-message-heading strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.comment-text {
+  overflow-wrap: anywhere;
+}
+
+.comment-message-actions {
+  display: flex;
+  gap: 12px;
+  margin: 4px 0 0;
+}
+
+.text-button {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-quiet);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.text-button:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* The box grows with what's typed, up to a point. */
+.message-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.message-box textarea {
+  width: 100%;
+  min-height: calc(2lh + 14px);
+  max-height: 240px;
+  field-sizing: content;
+  resize: none;
+  font: inherit;
+  color: var(--text);
+  background: #fff;
+  padding: 6px 10px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+}
+
+.message-box-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.message-box-extra {
+  display: flex;
+  gap: 8px;
+  margin-right: auto;
+}
+
+.message-box-problem {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.then-and-now {
+  display: flex;
+  gap: 12px;
+}
+
+.thumbnail {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+
+.thumbnail-window {
+  width: 132px;
+  max-height: 220px;
+  overflow: hidden;
+  background: #fff;
+  outline: 1px solid var(--picture-outline);
+}
+
+.thumbnail-picture {
+  position: relative;
+}
+
+.thumbnail-picture img {
+  display: block;
+}
+
+.thumbnail-spot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  translate: -50% -50%;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.thumbnail-missing {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 80px;
+  margin: 0;
+  background: var(--box);
+  border-radius: 4px;
+}
+
+.comment-section {
+  margin-top: 28px;
+}
+
+.comment-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 600px;
+  margin-bottom: 10px;
+}
+
+.comment-section-count {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--text-quiet);
+}
+
+.comment-section > .quiet-line {
+  margin-bottom: 10px;
+}
+
+.comment-section-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.unreadable-files {
+  margin: 6px 0 0;
+  padding-left: 1.3em;
 }
 
 /* Messages */

@@ -2,10 +2,12 @@
 import { spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { runCommentsCommand } from '../src/server/commentsCommand.ts'
 import { defaultScreenwallOptions, LOOPBACK_ADDRESS, startScreenwallServer } from '../src/server/server.ts'
 import type { RunningScreenwall } from '../src/server/server.ts'
 
 // The `screenwall` command: starts Screenwall, or opens the project in the one that's already running.
+// `screenwall comments` is how agents read and answer the comments left in Screenwall.
 
 type CommandOptions = { folder: string | null; openBrowser: boolean; showHelp: boolean }
 type FoundScreenwall = { port: number; ours: RunningScreenwall | null }
@@ -20,13 +22,16 @@ const USAGE = `Shows an app's screens side by side in your browser.
   screenwall              open the start screen
   screenwall <folder>     open a project; "screenwall ." opens the folder you're in
   --no-open               don't open a browser tab, just print the address
+  screenwall comments     list the comments waiting on an agent; "screenwall comments --help" says more
 
 Stop it with Ctrl+C. The folder rules are in ${path.join(SCREENWALL_FOLDER, 'docs', 'guide.md')}.`
 
 await main()
 
 async function main(): Promise<void> {
-  const options = parseCommandLine(process.argv.slice(2))
+  const commandArguments = process.argv.slice(2)
+  if (commandArguments[0] === 'comments') return runCommentsCommandInThisFolder(commandArguments.slice(1))
+  const options = parseCommandLine(commandArguments)
   if (options.showHelp) return console.log(USAGE)
   const folder = options.folder === null ? null : resolveFolderOrExit(options.folder)
 
@@ -40,6 +45,14 @@ async function main(): Promise<void> {
     console.log(`Screenwall is already running at ${address}`)
   }
   if (options.openBrowser) openInBrowser(address)
+}
+
+async function runCommentsCommandInThisFolder(commentsArguments: string[]): Promise<void> {
+  process.exitCode = await runCommentsCommand(commentsArguments, {
+    workingFolder: process.cwd(),
+    print: (text) => console.log(text),
+    printError: (text) => console.error(text),
+  })
 }
 
 function parseCommandLine(commandArguments: string[]): CommandOptions {

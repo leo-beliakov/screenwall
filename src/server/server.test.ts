@@ -5,8 +5,10 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { commentToken, createCommentStore } from './comments.ts'
+import type { ShownComment } from './comments.ts'
 import { startScreenwallServer } from './server.ts'
-import type { RunningScreenwall } from './server.ts'
+import type { ProjectData, RunningScreenwall } from './server.ts'
 import { makeTempFolder, pngHeader, removeTempFolder } from './testFolders.ts'
 
 const SECRET = 'TOP SECRET CONTENT'
@@ -227,6 +229,111 @@ describe('projects', () => {
     controller.abort()
 
     expect(heardChange).toBe(true)
+  })
+})
+
+describe('comments', () => {
+  const pictureTarget = { page: 'current', group: 'home', picture: 'empty' }
+
+  function apiAddress(rest: string): string {
+    return `http://127.0.0.1:${running.port}/_screenwall/api/projects/${slug}/${rest}`
+  }
+
+  function sendJson(rest: string, body: unknown, method = 'POST', origin?: string): Promise<Response> {
+    const headers = { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) }
+    return fetch(apiAddress(rest), { method, headers, body: JSON.stringify(body) })
+  }
+
+  async function readProject(): Promise<ProjectData> {
+    const response = await fetch(apiAddress('').slice(0, -1))
+    return response.json()
+  }
+
+  async function startComment(text = 'Move the button lower.'): Promise<ShownComment> {
+    const response = await sendJson('comments', { target: pictureTarget, spot: { across: 0.5, down: 1.5 }, text })
+    const { id } = await response.json()
+    const project = await readProject()
+    return project.comments.find((comment) => comment.id === id) as ShownComment
+  }
+
+  it('keeps a comment on a picture, with a copy of the picture as it was, and shows it with the project', async () => {
+    const comment = await startComment()
+
+    const copy = await sendRawRequest(`/_screenwall/copies/${slug}/${comment.copyName}`)
+
+    expect(comment).toMatchObject({ status: 'waiting-on-agent', isFound: true, target: pictureTarget })
+    expect(comment.sizeThen).toEqual({ width: 1080, height: 2400 })
+    expect(copy).toMatchObject({ status: 200, contentType: 'image/png' })
+  })
+
+  it('takes your replies, changes and done from the page', async () => {
+    const comment = await startComment('First thought.')
+    const firstMessageId = comment.messages[0].id
+
+    await sendJson(`comments/${comment.id}/messages`, { text: 'Second thought.' })
+    await sendJson(`comments/${comment.id}/messages/${firstMessageId}`, { text: 'First thought, changed.' }, 'PUT')
+    await sendJson(`comments/${comment.id}/done`, { isDone: true }, 'PUT')
+    const changed = (await readProject()).comments.find((candidate) => candidate.id === comment.id)
+
+    expect(changed?.messages.map((message) => message.text)).toEqual(['First thought, changed.', 'Second thought.'])
+    expect(changed?.status).toBe('done')
+  })
+
+  it('refuses a comment on something that isn’t on the wall, or without a spot on a picture', async () => {
+    const missing = await sendJson('comments', { target: { page: 'gone', group: null, picture: null }, text: 'Hi' })
+    const withoutSpot = await sendJson('comments', { target: pictureTarget, text: 'Hi' })
+
+    expect(missing.status).toBe(404)
+    expect(withoutSpot.status).toBe(400)
+  })
+
+  it('refuses comments sent from another site’s page', async () => {
+    const comment = { target: pictureTarget, spot: { across: 0, down: 0 }, text: 'Hi' }
+
+    const response = await sendJson('comments', comment, 'POST', 'https://evil.example')
+
+    expect(response.status).toBe(403)
+  })
+
+  it('hands out only copies named after their content, from the copies folder', async () => {
+    const copiesFolder = path.join(repoFolder, '.screenwall/comments/pictures')
+    await startComment()
+    symlinkSync(path.join(outsideFolder, 'secret.png'), path.join(copiesFolder, '0123456789abcdef.png'))
+    writeFileSync(path.join(copiesFolder, 'plain-name.png'), SECRET)
+
+    const throughLink = await sendRawRequest(`/_screenwall/copies/${slug}/0123456789abcdef.png`)
+    const plainName = await sendRawRequest(`/_screenwall/copies/${slug}/plain-name.png`)
+    const climbing = await sendRawRequest(`/_screenwall/copies/${slug}/..%2f..%2f..%2flogo.png`)
+
+    for (const response of [throughLink, plainName, climbing]) {
+      expect(response.body).not.toContain(SECRET)
+      expect(response.status).not.toBe(200)
+    }
+  })
+
+  it('tells an open page when an agent answers a comment', async () => {
+    const comment = await startComment()
+    const controller = new AbortController()
+    const events = await fetch(apiAddress('events'), { signal: controller.signal })
+    const reader = (events.body as ReadableStream<Uint8Array>).getReader()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    await createCommentStore(repoFolder).answerAsAgent(commentToken(comment), 'Moved it lower.', true)
+    const heardChange = await readUntil(reader, 'event: changed', 3_000)
+    controller.abort()
+    const answered = (await readProject()).comments.find((candidate) => candidate.id === comment.id)
+
+    expect(heardChange).toBe(true)
+    expect(answered?.status).toBe('ready-for-review')
+  })
+
+  it('remembers whether pins are hidden', async () => {
+    await sendJson('comments-hidden', { hidden: true }, 'PUT')
+    const hidden = (await readProject()).commentsHidden
+    await sendJson('comments-hidden', { hidden: false }, 'PUT')
+
+    expect(hidden).toBe(true)
+    expect((await readProject()).commentsHidden).toBe(false)
   })
 })
 
