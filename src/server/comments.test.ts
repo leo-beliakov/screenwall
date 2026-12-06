@@ -233,6 +233,22 @@ describe('changing your messages', () => {
   })
 })
 
+describe('deleting a whole comment', () => {
+  it('deletes a comment the agent has answered, and the copy no other comment uses', async () => {
+    const { appFolder, store } = makeApp()
+    const kept = await store.startComment(pictureComment(appFolder))
+    const deleted = await store.startComment(pictureComment(appFolder, '1_no_password.png'))
+    await store.answerAsAgent(commentToken(deleted), 'Made the lock icon bigger.', true)
+    const copiesFolder = path.join(appFolder, '.screenwall/comments/pictures')
+    for (const name of readdirSync(copiesFolder)) setModifiedTime(path.join(copiesFolder, name), new Date(2026, 0, 1))
+
+    await store.deleteComment(deleted.id)
+
+    expect((await store.readComments()).comments.map((comment) => comment.id)).toEqual([kept.id])
+    expect(readdirSync(copiesFolder)).toEqual([kept.copyName])
+  })
+})
+
 describe('clearing done comments', () => {
   it('deletes done comments and the copies no other comment uses', async () => {
     const { appFolder, store } = makeApp()

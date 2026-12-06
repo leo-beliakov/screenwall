@@ -1069,7 +1069,7 @@ a.recent-link:hover {
   color: var(--text-quiet);
 }
 
-.comment-card-close {
+.comment-card-delete {
   flex: none;
   display: grid;
   place-items: center;
@@ -1084,12 +1084,12 @@ a.recent-link:hover {
   cursor: pointer;
 }
 
-.comment-card-close:hover {
+.comment-card-delete:hover {
   color: var(--text);
   background: var(--box);
 }
 
-/* Resolve, or Reopen, sits beside Close, away from Send, so it isn't taken for a way to close the card. */
+/* Resolve, or Reopen, and Delete sit at the top, away from the box you reply in. */
 .comment-card-actions {
   flex: none;
   display: flex;
@@ -1199,25 +1199,57 @@ a.recent-link:hover {
   background: var(--box);
 }
 
-/* The box grows with what's typed, up to a point. */
+/* The box starts one line high, as tall as Send inside it with a little room, and grows with what's typed, up to a
+   point. */
 .message-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+.message-box-field {
+  position: relative;
+}
+
 .message-box textarea {
+  display: block;
   width: 100%;
-  min-height: calc(2lh + 14px);
+  min-height: calc(1lh + 14px);
   max-height: 240px;
   field-sizing: content;
   resize: none;
   font: inherit;
   color: var(--text);
   background: #fff;
-  padding: 6px 10px;
+  padding: 6px 40px 6px 10px;
   border: 1px solid #bbb;
   border-radius: 6px;
+}
+
+/* Send, a paper plane, or Save, a check, in the box's bottom right corner: grey until there's something to send. */
+.message-box-send {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: #fff;
+  background: var(--text);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.message-box-send:hover:not(:disabled) {
+  background: #333;
+}
+
+.message-box-send:disabled {
+  background: var(--box-strong);
+  cursor: default;
 }
 
 .message-box-actions {

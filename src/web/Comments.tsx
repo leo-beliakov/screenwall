@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import { addCommentMessage, commentCopyAddress, deleteCommentMessage, editCommentMessage, pictureFileAddress } from './api.ts'
+import {
+  addCommentMessage,
+  commentCopyAddress,
+  deleteComment,
+  deleteCommentMessage,
+  editCommentMessage,
+  pictureFileAddress,
+} from './api.ts'
 import type { CommentMessage, CommentSpot, Picture, ShownComment } from './api.ts'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { findPictureOfTarget, labelsOfTarget } from './commentsOnWall.ts'
@@ -180,7 +187,7 @@ export function NewCommentCard(props: {
         <MessageBox
           autoFocus
           placeholder="What should change?"
-          sendLabel="Send"
+          action="send"
           onSend={props.onSend}
           onCancel={props.onCancel}
         />
@@ -189,7 +196,7 @@ export function NewCommentCard(props: {
   )
 }
 
-/** A comment's messages and what's next: reply, change or delete what the agent hasn't answered, or resolve it. */
+/** A comment's messages and what's next: reply, change or delete what the agent hasn't answered, resolve or delete it. */
 export function CommentCard(props: { comment: ShownComment; title?: ReactNode; onClose?: () => void }) {
   const { comment, onClose } = props
   const { project, reloadProject, resolveComment, reopenComment } = useCommentsOnScreen()
@@ -198,6 +205,7 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
   const isResolved = comment.status === 'done'
   const isReadyForReview = comment.status === 'ready-for-review'
   const title = props.title ?? labelsOfTarget(project, comment.target).join(' › ')
+  const hasReplies = comment.messages.length > 1
 
   const reply = async (text: string) => {
     await addCommentMessage(project.slug, comment.id, text)
@@ -210,7 +218,17 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
       await resolveComment(comment.id)
       onClose?.()
     })
+  // The whole comment goes, replies and all, and there's no Undo, so it asks first.
+  const deleteCommentAfterAsking = () =>
+    runAction(async () => {
+      const question = hasReplies ? 'Delete this comment and its replies?' : 'Delete this comment?'
+      if (!window.confirm(question)) return
+      await deleteComment(project.slug, comment.id)
+      onClose?.()
+      await reloadProject()
+    })
 
+  // Esc or a click outside closes the card, so its corner holds Delete rather than Close.
   return (
     <article className="comment-card-body" data-comment-card={comment.id}>
       <header className="comment-card-header">
@@ -220,11 +238,15 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
         </div>
         <div className="comment-card-actions">
           <ResolveButton isResolved={isResolved} onClick={resolveOrReopen} />
-          {onClose && (
-            <button type="button" className="comment-card-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-              <CrossIcon />
-            </button>
-          )}
+          <button
+            type="button"
+            className="comment-card-delete"
+            aria-label="Delete comment"
+            title="Delete comment"
+            onClick={deleteCommentAfterAsking}
+          >
+            <TrashIcon />
+          </button>
         </div>
       </header>
       <ol className="comment-messages">
@@ -237,7 +259,7 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
       <MessageBox
         key={comment.id}
         placeholder={isResolved ? 'Reply to reopen it' : 'Reply'}
-        sendLabel="Send"
+        action="send"
         onSend={reply}
         onEscape={onClose}
       />
@@ -245,7 +267,7 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
   )
 }
 
-// Up beside Close, away from Send, so it isn't taken for a way to close the card.
+// Up at the top of the card, away from the box you reply in, so it isn't taken for a way to close the card.
 function ResolveButton({ isResolved, onClick }: { isResolved: boolean; onClick: () => void }) {
   return (
     <button type="button" className="resolve-button" onClick={onClick}>
@@ -323,7 +345,7 @@ function MessageView(props: { comment: ShownComment; message: CommentMessage; no
         <MessageBox
           autoFocus
           initialText={message.text}
-          sendLabel="Save"
+          action="save"
           onSend={saveEdit}
           onCancel={() => setIsEditing(false)}
         />
@@ -349,12 +371,12 @@ function MessageActions(props: { onEdit: () => void; onDelete: () => void }) {
   )
 }
 
-// A text box that sends on Enter and starts a new line on Shift+Enter. Esc cancels, or, without a Cancel button, calls
-// onEscape. What you typed stays if sending fails, with the reason under it.
+// A text box that sends on Enter and starts a new line on Shift+Enter, with Send, or Save, as a button inside it. Esc
+// cancels, or, without a Cancel button, calls onEscape. What you typed stays if sending fails, with the reason under it.
 function MessageBox(props: {
   initialText?: string
   placeholder?: string
-  sendLabel: string
+  action: 'send' | 'save'
   autoFocus?: boolean
   onSend: (text: string) => Promise<void>
   onCancel?: () => void
@@ -366,6 +388,7 @@ function MessageBox(props: {
   const [isSending, setIsSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const isEmpty = text.trim() === ''
+  const actionLabel = props.action === 'save' ? 'Save' : 'Send'
 
   const send = async () => {
     if (isEmpty || isSending) return
@@ -402,25 +425,33 @@ function MessageBox(props: {
         send()
       }}
     >
-      <textarea
-        value={text}
-        placeholder={props.placeholder}
-        autoFocus={props.autoFocus}
-        rows={2}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={answerKey}
-      />
+      <div className="message-box-field">
+        <textarea
+          value={text}
+          placeholder={props.placeholder}
+          autoFocus={props.autoFocus}
+          rows={1}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={answerKey}
+        />
+        <button
+          type="submit"
+          className="message-box-send"
+          aria-label={actionLabel}
+          title={`${actionLabel} (Enter)`}
+          disabled={isEmpty || isSending}
+        >
+          {props.action === 'save' ? <CheckIcon /> : <PaperPlaneIcon />}
+        </button>
+      </div>
       {problem && <p className="message-box-problem">{problem}</p>}
-      <div className="message-box-actions">
-        {onCancel && (
+      {onCancel && (
+        <div className="message-box-actions">
           <button type="button" className="button quiet" onClick={onCancel}>
             Cancel
           </button>
-        )}
-        <button type="submit" className="button primary" disabled={isEmpty || isSending}>
-          {props.sendLabel}
-        </button>
-      </div>
+        </div>
+      )}
     </form>
   )
 }
@@ -708,10 +739,17 @@ function TrashIcon() {
   )
 }
 
-function CrossIcon() {
+function PaperPlaneIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M14.2 1.8L1.8 7l5 1.9 1.9 5z M14.2 1.8L6.8 8.9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }

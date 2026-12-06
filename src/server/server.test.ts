@@ -279,6 +279,17 @@ describe('comments', () => {
     expect(changed?.status).toBe('done')
   })
 
+  it('deletes a whole comment from the page, replies and all', async () => {
+    const comment = await startComment('First thought.')
+    await sendJson(`comments/${comment.id}/messages`, { text: 'Second thought.' })
+
+    const response = await sendJson(`comments/${comment.id}`, {}, 'DELETE')
+    const { comments } = await readProject()
+
+    expect(response.ok).toBe(true)
+    expect(comments.map((candidate) => candidate.id)).not.toContain(comment.id)
+  })
+
   it('refuses a comment on something that isn’t on the wall, or without a spot on a picture', async () => {
     const missing = await sendJson('comments', { target: { page: 'gone', group: null, picture: null }, text: 'Hi' })
     const withoutSpot = await sendJson('comments', { target: pictureTarget, text: 'Hi' })

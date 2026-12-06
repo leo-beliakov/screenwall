@@ -187,8 +187,8 @@ you ask it to, like "address the Screenwall comments".
 
 ### Leaving a comment
 
-- On a picture: open it large, press Comment, click the spot the comment is about, type and press Send. The pin stays
-  on that spot.
+- On a picture: open it large, press Comment, click the spot the comment is about, type and send it with the paper
+  plane in the box, or Enter. The pin stays on that spot.
 - On a group or a page: press the Comment button next to its name.
 - Only you start comments; agents answer them.
 - Every action has a button. In the large view, C starts a pin, Esc cancels, Enter sends and Shift+Enter starts a new
@@ -216,7 +216,7 @@ you ask it to, like "address the Screenwall comments".
   agent puts it on you.
 - The agent marks a comment Ready for review once it has drawn the picture again and seen the fix. Otherwise it answers
   with a question, or with why it can't.
-- Only you resolve a comment, with Resolve at the top of its card, beside Close and away from Send, so it isn't taken
+- Only you resolve a comment, with Resolve at the top of its card, away from the box you reply in, so it isn't taken
   for a way to close the card. A resolved comment leaves the page and waits in the Resolved list, and for a few seconds
   a note at the bottom of the window offers Undo. Replying to a resolved comment, or its Reopen button, opens it again.
   Clear empties the Resolved list, deleting those comments and the copies no other comment uses, after asking once.
@@ -224,7 +224,8 @@ you ask it to, like "address the Screenwall comments".
   Nothing is locked: if you add, change or finish something in a comment after an agent read it, the agent's answer is
   refused and it's shown what changed. That also stops a second agent from answering a comment another one answered.
 - You can add messages at any time, and change or delete any of yours the agent hasn't answered yet. Deleting a
-  comment's only message deletes the comment.
+  comment's only message deletes the comment. The trash at the top of its card deletes a whole comment, replies and
+  all, whatever the agent answered, after asking.
 
 ### How comments look
 
@@ -235,6 +236,8 @@ you ask it to, like "address the Screenwall comments".
   group's or page's name.
 - Clicking a pin opens its comment as a card next to it, on whichever side has room, right where the pin is: a pin on
   a picture's tile opens on the page, without opening the picture large.
+- A card has no Close button: Esc or a click anywhere else closes it, and its corner holds the trash instead. Send is
+  a paper plane inside the box, which starts one line high and is grey until there's something to send.
 - Messages show markdown, like notes, and are signed "You" or "Agent".
 - A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
   while the pointer is on it, so a short message stays short.

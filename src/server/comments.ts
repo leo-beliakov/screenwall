@@ -84,6 +84,8 @@ export type CommentStore = {
   /** Deletes the whole comment when it was its only message, and then resolves with null. */
   deleteMessageFromYou(id: string, messageId: string): Promise<StoredComment | null>
   setDone(id: string, isDone: boolean): Promise<StoredComment>
+  /** Deletes a whole comment, replies and all, whatever the agent answered, and the copy no other comment uses. */
+  deleteComment(id: string): Promise<void>
   clearDoneComments(): Promise<number>
   recordAgentRead(comments: StoredComment[]): Promise<void>
   answerAsAgent(token: string, text: string, isReadyForReview: boolean): Promise<StoredComment>
@@ -185,6 +187,11 @@ export function createCommentStore(appFolder: string): CommentStore {
         const isAlreadySo = comment.isDone === isDone
         return isAlreadySo ? comment : changed({ ...comment, isDone })
       })
+    },
+
+    async deleteComment(id) {
+      await updateOrDeleteComment(id, () => null)
+      await removeCopiesNoCommentUses()
     },
 
     async clearDoneComments() {

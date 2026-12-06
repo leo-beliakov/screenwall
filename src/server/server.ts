@@ -244,6 +244,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
 
   // POST comments                              start a comment
   // POST comments/clear-done                   delete done comments and the copies no comment uses
+  // DELETE comments/<id>                       delete a whole comment, replies and all
   // POST comments/<id>/messages                add a message, which opens a done comment again
   // PUT, DELETE comments/<id>/messages/<id>    change or delete a message the agent hasn't answered
   // PUT comments/<id>/done                     mark done, or open again
@@ -258,6 +259,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     const [commentId = '', part = '', messageId = ''] = parts.map((segment) => segment ?? '')
     const isAboutAllComments = parts.length === 0
     const isAboutDoneComments = parts.length === 1 && commentId === 'clear-done'
+    const isAboutOneComment = parts.length === 1 && !isAboutDoneComments
     const isAboutMessages = parts.length === 2 && part === 'messages'
     const isAboutOneMessage = parts.length === 3 && part === 'messages'
     const isAboutBeingDone = parts.length === 2 && part === 'done'
@@ -269,6 +271,10 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     if (isAboutDoneComments && method === 'POST') {
       const clearedCount = await store.clearDoneComments()
       return answerCommentChange(response, project, { clearedCount })
+    }
+    if (isAboutOneComment && method === 'DELETE') {
+      await store.deleteComment(commentId)
+      return answerCommentChange(response, project)
     }
     if (isAboutMessages && method === 'POST') {
       await store.addMessageFromYou(commentId, textFrom(await readJsonBody(request)))

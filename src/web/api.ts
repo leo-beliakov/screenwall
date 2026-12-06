@@ -74,6 +74,11 @@ export function deleteCommentMessage(projectSlug: string, commentId: string, mes
   return requestJson(address, { method: 'DELETE' })
 }
 
+/** Deletes a whole comment, replies and all. */
+export function deleteComment(projectSlug: string, commentId: string): Promise<void> {
+  return requestJson(commentsAddress(projectSlug, commentId), { method: 'DELETE' })
+}
+
 export function setCommentDone(projectSlug: string, commentId: string, isDone: boolean): Promise<void> {
   return requestJson(`${commentsAddress(projectSlug, commentId)}/done`, { method: 'PUT', body: { isDone } })
 }
