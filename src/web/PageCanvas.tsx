@@ -39,16 +39,18 @@ export function PageCanvas(props: {
 }) {
   const { project, page, scale, canvasRef } = props
   const now = useNow()
-  const { openCommentId, pinsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
+  const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
   const [newCommentPlace, setNewCommentPlace] = useState<NewCommentPlace | null>(null)
   useRememberedScrollPosition(canvasRef, `${project.slug}/${page.slug}`)
   const isEmptyPage = page.groups.length === 0 && page.loosePictures.length === 0
   const hasSkippedPictures = page.skippedPictureCount > 0 || page.skippedCountStoppedEarly
-  const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), pinsHidden, openCommentId)
+  const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), commentsHidden, openCommentId)
   const pinsOfGroup = (group: Group) =>
-    commentsWithPins(commentsOnGroup(project.comments, page, group), pinsHidden, openCommentId)
+    commentsWithPins(commentsOnGroup(project.comments, page, group), commentsHidden, openCommentId)
   const openCardComment = findOpenCommentOnPageOrGroup(project, page, openCommentId)
   useOpenPinScrolledIntoSight(openCardComment?.id ?? null)
+  // With comments off there are no Comment buttons, except the one whose new comment is being written.
+  const showsCommentButton = (anchorId: string) => !commentsHidden || newCommentPlace?.anchorId === anchorId
 
   const sendNewComment = async (text: string) => {
     if (!newCommentPlace) return
@@ -65,7 +67,9 @@ export function PageCanvas(props: {
           <div className="title-line">
             <h1 className="page-title">{page.label}</h1>
             <PinsBesideName comments={pagePins} />
-            <CommentButton anchorId="page" onClick={() => setNewCommentPlace(newCommentPlaceForPage(page))} />
+            {showsCommentButton('page') && (
+              <CommentButton anchorId="page" onClick={() => setNewCommentPlace(newCommentPlaceForPage(page))} />
+            )}
           </div>
           {page.newestPictureTime !== null && (
             <p className="made">Made {formatTimeAgo(page.newestPictureTime, now)}</p>
@@ -79,10 +83,12 @@ export function PageCanvas(props: {
               <div className="title-line">
                 <h2 className="group-title">{group.label}</h2>
                 <PinsBesideName comments={pinsOfGroup(group)} />
-                <CommentButton
-                  anchorId={`group/${group.slug}`}
-                  onClick={() => setNewCommentPlace(newCommentPlaceForGroup(page, group))}
-                />
+                {showsCommentButton(`group/${group.slug}`) && (
+                  <CommentButton
+                    anchorId={`group/${group.slug}`}
+                    onClick={() => setNewCommentPlace(newCommentPlaceForGroup(page, group))}
+                  />
+                )}
               </div>
               {group.note && <Note text={group.note} />}
             </div>
@@ -143,9 +149,9 @@ function PictureRow(props: { project: ProjectData; page: Page; group: Group | nu
 
 function PictureTile(props: { project: ProjectData; page: Page; group: Group | null; picture: Picture; scale: number }) {
   const { project, page, group, picture, scale } = props
-  const { openCommentId, pinsHidden } = useCommentsOnScreen()
+  const { openCommentId, commentsHidden } = useCommentsOnScreen()
   const commentsHere = commentsOnPicture(project.comments, page, group, picture)
-  const pinnedComments = commentsWithPins(commentsHere, pinsHidden, openCommentId)
+  const pinnedComments = commentsWithPins(commentsHere, commentsHidden, openCommentId)
   const address = pictureAddress(project, page, group, picture)
   const isSizeKnown = picture.width !== null && picture.height !== null
   const width = isSizeKnown ? Math.max(1, Math.round((picture.width as number) * scale)) : undefined

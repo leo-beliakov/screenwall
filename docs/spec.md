@@ -235,11 +235,12 @@ you ask it to, like "address the Screenwall comments".
 - Messages show markdown, like notes, and are signed "You" or "Agent".
 - A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
   while the pointer is on it, so a short message stays short.
-- One toggle in the sidebar, and a button in the large view, hide all pins. Screenwall remembers it for each project.
+- A Show comments switch, in the sidebar and at the top of the large view, turns comments off: no pins and no Comment
+  buttons, just the screens. Screenwall remembers it for each project.
 - Each page in the sidebar shows how many of its comments aren't done, in a filled badge when any of them is your turn.
 - A Comments entry at the bottom of the sidebar opens a page with every comment in the project: your turn, waiting on
   the agent, Not found, and Done. The entry shows how many comments aren't done in the whole project. The Comments page
-  also shows comments while pins are hidden.
+  also shows comments while they're off.
 - Each comment has its own address: its picture's or page's address plus `?comment=` and its id, like
   `…/current/settings/password_set?comment=k3x9m2`. The Comments page is `…/comments`, made unique the way Unsorted's
   address is.
@@ -341,7 +342,7 @@ you ask it to, like "address the Screenwall comments".
   `mac/run-screenwall.sh` inside it. The script starts the command in the background and keeps its process number in
   `~/Library/Caches/Screenwall/server.pid`, so quitting stops only that one. Every 5 seconds the app checks that it's
   still running, and quits once it isn't. `mac/draw-icon.swift` draws the icon.
-- **Settings file:** recent projects, and each project's picture size and whether its pins are hidden, in
+- **Settings file:** recent projects, and each project's picture size and whether its comments are off, in
   `~/.config/screenwall/settings.json`.
 - **Example project:** `examples/demo/screenwall/` holds placeholder pictures that exercise every rule: several pages,
   groups, notes, loose pictures, a folder inside a group, a GIF and a wide Mac-window picture. Tests use it, and it's

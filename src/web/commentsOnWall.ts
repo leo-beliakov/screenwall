@@ -38,13 +38,13 @@ export function commentsAnywhereOnPage(comments: ShownComment[], page: Page): Sh
   return comments.filter((comment) => comment.isFound && comment.target.page === page.slug)
 }
 
-/** The pins to show: comments that aren't done, unless pins are hidden. The open comment's pin always shows. */
+/** The pins to show: comments that aren't done, unless comments are off. The open comment's pin always shows. */
 export function commentsWithPins(
   comments: ShownComment[],
-  pinsHidden: boolean,
+  commentsHidden: boolean,
   openCommentId: string | null,
 ): ShownComment[] {
-  return comments.filter((comment) => comment.id === openCommentId || (!pinsHidden && comment.status !== 'done'))
+  return comments.filter((comment) => comment.id === openCommentId || (!commentsHidden && comment.status !== 'done'))
 }
 
 export function countOpenComments(comments: ShownComment[]): OpenCommentCount {

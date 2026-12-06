@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, loadProject, projectChangesAddress, recordProjectOpened } from './api.ts'
 import type { Page, ProjectData } from './api.ts'
-import { CommentIcon } from './Comments.tsx'
-import { CommentsContext, useCommentsOnScreen, useCommentsOnScreenState } from './commentsOnScreen.ts'
+import { CommentIcon, CommentsSwitch } from './Comments.tsx'
+import { CommentsContext, useCommentsOnScreenState } from './commentsOnScreen.ts'
 import { commentsAnywhereOnPage, countOpenComments } from './commentsOnWall.ts'
 import type { OpenCommentCount } from './commentsOnWall.ts'
 import { CommentsPage } from './CommentsPage.tsx'
@@ -55,7 +55,6 @@ function ProjectView(props: {
     changeSize((previous) => previous * factor)
   })
   const hasPictures = project.pages.some(pageHasPictures)
-  const hasCommentsNotDone = project.comments.some((comment) => comment.status !== 'done')
   const screenName = isCommentsPage ? 'Comments' : page?.label
   useDocumentTitle(screenName ? `${screenName} – ${project.name}` : project.name)
 
@@ -90,7 +89,7 @@ function ProjectView(props: {
           {showsPageList && <PageList project={project} currentPage={page} />}
           <div className="sidebar-bottom">
             <CommentsLink project={project} isCurrent={isCommentsPage} />
-            {hasCommentsNotDone && <PinsToggle />}
+            <CommentsSwitch className="sidebar-switch" />
             {!isCommentsPage && <SizeSlider size={size} onChange={changeSizeWithSlider} />}
           </div>
         </aside>
@@ -227,16 +226,6 @@ function CommentCount({ openComments }: { openComments: OpenCommentCount }) {
     <span className={className} title={`${comments} not done${yourTurnNote}`}>
       {count}
     </span>
-  )
-}
-
-function PinsToggle() {
-  const { pinsHidden, setPinsHidden } = useCommentsOnScreen()
-  return (
-    <label className="pins-toggle">
-      <input type="checkbox" checked={!pinsHidden} onChange={(event) => setPinsHidden(!event.target.checked)} />
-      Show pins
-    </label>
   )
 }
 

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { makeSlugsUnique } from './names.ts'
 
-// Screenwall's settings file: recent projects, and each project's picture size and whether its pins are hidden.
+// Screenwall's settings file: recent projects, and each project's picture size and whether its comments are off.
 
 /** A project in the recent list: the folder that was opened, its address part, its picture size and pins. */
 export type RecentProject = {

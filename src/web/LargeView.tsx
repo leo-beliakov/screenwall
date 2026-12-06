@@ -5,6 +5,7 @@ import type { CommentSpot, Group, Page, Picture, ProjectData } from './api.ts'
 import {
   CommentCard,
   CommentIcon,
+  CommentsSwitch,
   FloatingCard,
   isTypingIn,
   NewCommentCard,
@@ -75,12 +76,11 @@ export function LargeView(props: {
   const pictureRef = useRef<HTMLDivElement>(null)
   const isClosing = useRef(false)
   const [copied, copy] = useCopyButton()
-  const { openCommentId, pinsHidden, closeComment } = useCommentsOnScreen()
+  const { openCommentId, commentsHidden, closeComment } = useCommentsOnScreen()
   const newComment = useNewPictureComment(project, page, shown)
   const commentsHere = shown ? commentsOnPicture(project.comments, page, shown.group, shown.picture) : []
-  const pinnedComments = commentsWithPins(commentsHere, pinsHidden, openCommentId)
+  const pinnedComments = commentsWithPins(commentsHere, commentsHidden, openCommentId)
   const openCardComment = commentsHere.find((comment) => comment.id === openCommentId) ?? null
-  const hasCommentsNotDone = commentsHere.some((comment) => comment.status !== 'done')
 
   const growPictureOutOfTile = () => {
     const view = viewRef.current
@@ -168,7 +168,7 @@ export function LargeView(props: {
           )}
         </p>
         <div className="large-actions">
-          {shown && <CommentButtons newComment={newComment} hasCommentsNotDone={hasCommentsNotDone} />}
+          {shown && <CommentButtons newComment={newComment} />}
           {shown && (
             <button
               type="button"
@@ -209,10 +209,10 @@ function largePinSelector(commentId: string): string {
   return `.large-picture ${pinSelector(commentId)}`
 }
 
-// While a pin is being placed, the header says what to do and offers Cancel instead of Comment.
-function CommentButtons(props: { newComment: NewPictureComment; hasCommentsNotDone: boolean }) {
-  const { newComment, hasCommentsNotDone } = props
-  const { pinsHidden, setPinsHidden } = useCommentsOnScreen()
+// While a pin is being placed, the header says what to do and offers Cancel instead of Comment. With comments off,
+// there's no Comment button, just the switch that turns them on.
+function CommentButtons({ newComment }: { newComment: NewPictureComment }) {
+  const { commentsHidden } = useCommentsOnScreen()
   if (newComment.isPlacingPin) {
     return (
       <>
@@ -225,23 +225,19 @@ function CommentButtons(props: { newComment: NewPictureComment; hasCommentsNotDo
   }
   return (
     <>
-      {!newComment.isWriting && (
+      {!newComment.isWriting && !commentsHidden && (
         <button type="button" className="large-button" title="Comment (C)" onClick={newComment.start}>
           <CommentIcon />
           Comment
         </button>
       )}
-      {hasCommentsNotDone && (
-        <button type="button" className="large-button" onClick={() => setPinsHidden(!pinsHidden)}>
-          {pinsHidden ? 'Show pins' : 'Hide pins'}
-        </button>
-      )}
+      <CommentsSwitch className="large-button" />
     </>
   )
 }
 
 function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPicture | undefined): NewPictureComment {
-  const { openCommentId, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
+  const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
   const [isPlacingPin, setIsPlacingPin] = useState(false)
   const [draftSpot, setDraftSpot] = useState<CommentSpot | null>(null)
   const picturePath = shown?.picture.path ?? null
@@ -253,7 +249,7 @@ function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPic
   }, [picturePath])
 
   const start = () => {
-    if (!shown) return
+    if (!shown || commentsHidden) return
     if (openCommentId !== null) closeComment()
     setDraftSpot(null)
     setIsPlacingPin(true)

@@ -336,7 +336,7 @@ a.recent-link:hover {
   font-weight: 600;
 }
 
-/* The Comments entry, the pins toggle and the size slider sit at the bottom of the sidebar. */
+/* The Comments entry, the comments switch and the size slider sit at the bottom of the sidebar. */
 .sidebar-bottom {
   margin-top: auto;
   display: flex;
@@ -366,19 +366,57 @@ a.recent-link:hover {
   background: var(--text);
 }
 
-.pins-toggle {
-  display: flex;
+/* A switch is a track with a knob: dark with the knob on the right while comments show. */
+.comments-switch {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  font-size: 13px;
-  color: var(--text-quiet);
+  gap: 8px;
+  font: inherit;
   cursor: pointer;
 }
 
-.pins-toggle input {
-  margin: 0;
-  accent-color: var(--text);
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--box-strong);
+  transition: background-color 0.15s;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+
+.comments-switch[aria-checked='true'] .switch-track {
+  background: var(--text);
+}
+
+.comments-switch[aria-checked='true'] .switch-track::after {
+  transform: translateX(10px);
+}
+
+.sidebar-switch {
+  align-self: flex-start;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text-quiet);
+  background: none;
+  border: none;
+}
+
+.sidebar-switch:hover {
+  color: var(--text);
 }
 
 .size-control {
@@ -694,6 +732,20 @@ a.recent-link:hover {
 .large-button:hover {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.6);
+}
+
+/* On the dark header the track is see-through while off, and white with a dark knob while on. */
+.large-button .switch-track {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.large-button[aria-checked='true'] .switch-track {
+  background: #fff;
+}
+
+.large-button[aria-checked='true'] .switch-track::after {
+  background: var(--text);
+  box-shadow: none;
 }
 
 /* Close is the one white button, so the way back is the first thing you see. */

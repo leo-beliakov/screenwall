@@ -7,7 +7,7 @@ import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { addressOfComment, isYourTurn, labelsOfTarget } from './commentsOnWall.ts'
 import { Link } from './Link.tsx'
 
-// Every comment in the project on one page, in the order of the wall, whether or not pins are hidden: your turn first,
+// Every comment in the project on one page, in the order of the wall, whether or not comments are off: your turn first,
 // then what waits on the agent, what isn't on the wall any more, and what's done.
 
 const NOT_FOUND_NOTE =

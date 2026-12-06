@@ -90,6 +90,23 @@ export function CommentButton({ anchorId, onClick }: { anchorId: string; onClick
   )
 }
 
+/** Turns comments off and on for the project. Off leaves just the screens: no pins and no Comment buttons. */
+export function CommentsSwitch({ className }: { className: string }) {
+  const { commentsHidden, setCommentsHidden } = useCommentsOnScreen()
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!commentsHidden}
+      className={`comments-switch ${className}`}
+      onClick={() => setCommentsHidden(!commentsHidden)}
+    >
+      <span className="switch-track" aria-hidden="true" />
+      Show comments
+    </button>
+  )
+}
+
 // Filled is your turn: a check for ready for review, a question mark for an answer. Hollow waits on the agent, with
 // three dots once an agent has read it. Inside a picture's link it's a span, as a link can't hold a button.
 function CommentPin(props: { comment: ShownComment; isInsideLink?: boolean; style?: CSSProperties }) {

@@ -327,7 +327,7 @@ describe('comments', () => {
     expect(answered?.status).toBe('ready-for-review')
   })
 
-  it('remembers whether pins are hidden', async () => {
+  it('remembers whether comments are off', async () => {
     await sendJson('comments-hidden', { hidden: true }, 'PUT')
     const hidden = (await readProject()).commentsHidden
     await sendJson('comments-hidden', { hidden: false }, 'PUT')
