@@ -108,16 +108,17 @@ export function CommentsSwitch({ className }: { className: string }) {
 }
 
 // Filled is your turn: a check for ready for review, a question mark for an answer. Hollow waits on the agent, with
-// three dots once an agent has read it. Inside a picture's link it's a span, as a link can't hold a button.
+// three dots once an agent has read it. Inside a picture's link it's a span, as a link can't hold a button, and a click
+// on it opens the card on the page rather than the picture large.
 function CommentPin(props: { comment: ShownComment; isInsideLink?: boolean; style?: CSSProperties }) {
   const { comment, isInsideLink = false, style } = props
-  const { openCommentId, openComment } = useCommentsOnScreen()
+  const { openCommentId, openCommentHere } = useCommentsOnScreen()
   const isOpen = openCommentId === comment.id
   const label = describePin(comment)
   const openThisComment = (event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    openComment(comment)
+    openCommentHere(comment.id)
   }
   const pinProps = {
     className: `comment-pin ${pinLookOf(comment)}`,

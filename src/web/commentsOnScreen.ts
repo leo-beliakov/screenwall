@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { saveCommentsHidden } from './api.ts'
-import type { ProjectData, ShownComment } from './api.ts'
-import { addressOfComment } from './commentsOnWall.ts'
+import type { ProjectData } from './api.ts'
 import { historyState, navigate, withComment } from './router.ts'
 
 // What every pin, card and Comment button on a project's screen shares: the open comment, whether comments are off,
@@ -13,8 +12,7 @@ export type CommentsOnScreen = {
   openCommentId: string | null
   commentsHidden: boolean
   setCommentsHidden(hidden: boolean): void
-  openComment(comment: ShownComment): void
-  /** Opens the card of a comment on what's shown now, such as one just written, before it's in the project data. */
+  /** Opens a comment's card where it is on what's shown now: beside its pin on the page or in the large view. */
   openCommentHere(commentId: string): void
   closeComment(): void
   reloadProject(): Promise<void>
@@ -50,18 +48,6 @@ export function useCommentsOnScreenState(
     [project.slug],
   )
 
-  // A card on the picture or page already shown opens in place; one elsewhere opens there, and closing the large
-  // view comes back here.
-  const openComment = useCallback(
-    (comment: ShownComment) => {
-      const address = addressOfComment(project, comment)
-      const isOnThisScreen = address.split('?')[0] === window.location.pathname
-      const state = isOnThisScreen ? historyState() : { openedFromPage: true }
-      navigate(address, { replace: isOnThisScreen, state })
-    },
-    [project],
-  )
-
   const openCommentHere = useCallback((commentId: string) => {
     navigate(withComment(window.location.pathname, commentId), { replace: true, state: historyState() })
   }, [])
@@ -76,7 +62,6 @@ export function useCommentsOnScreenState(
       openCommentId,
       commentsHidden,
       setCommentsHidden,
-      openComment,
       openCommentHere,
       closeComment,
       reloadProject,
@@ -86,7 +71,6 @@ export function useCommentsOnScreenState(
       openCommentId,
       commentsHidden,
       setCommentsHidden,
-      openComment,
       openCommentHere,
       closeComment,
       reloadProject,

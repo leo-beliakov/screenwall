@@ -231,7 +231,8 @@ you ask it to, like "address the Screenwall comments".
   shows three dots once an agent has read it.
 - A picture's pins sit at their spots, both on the page and in the large view. Group and page comments sit next to the
   group's or page's name.
-- A comment opens as a card next to its pin, on whichever side has room.
+- Clicking a pin opens its comment as a card next to it, on whichever side has room, right where the pin is: a pin on
+  a picture's tile opens on the page, without opening the picture large.
 - Messages show markdown, like notes, and are signed "You" or "Agent".
 - A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
   while the pointer is on it, so a short message stays short.
@@ -242,7 +243,8 @@ you ask it to, like "address the Screenwall comments".
   the agent, Not found, and Done. The entry shows how many comments aren't done in the whole project. The Comments page
   also shows comments while they're off.
 - Each comment has its own address: its picture's or page's address plus `?comment=` and its id, like
-  `…/current/settings/password_set?comment=k3x9m2`. The Comments page is `…/comments`, made unique the way Unsorted's
+  `…/current/settings/password_set?comment=k3x9m2`. A picture's comment opened on the page has the page's address
+  plus `?comment=`. The Comments page is `…/comments`, made unique the way Unsorted's
   address is.
 - A comment file Screenwall can't read shows on the Comments page as unreadable, rather than disappearing.
 

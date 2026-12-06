@@ -96,7 +96,13 @@ function ProjectView(props: {
         {isCommentsPage ? (
           <CommentsPage project={project} />
         ) : page ? (
-          <PageCanvas project={project} page={page} scale={scale} canvasRef={canvasRef} />
+          <PageCanvas
+            project={project}
+            page={page}
+            scale={scale}
+            canvasRef={canvasRef}
+            isPictureOpenLarge={isPictureOpenLarge}
+          />
         ) : (
           <PageNotFound project={project} pageSlug={route.page ?? ''} />
         )}

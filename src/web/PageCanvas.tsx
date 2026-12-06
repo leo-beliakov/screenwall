@@ -36,8 +36,9 @@ export function PageCanvas(props: {
   page: Page
   scale: number
   canvasRef: RefObject<HTMLElement | null>
+  isPictureOpenLarge: boolean
 }) {
-  const { project, page, scale, canvasRef } = props
+  const { project, page, scale, canvasRef, isPictureOpenLarge } = props
   const now = useNow()
   const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
   const [newCommentPlace, setNewCommentPlace] = useState<NewCommentPlace | null>(null)
@@ -47,7 +48,7 @@ export function PageCanvas(props: {
   const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), commentsHidden, openCommentId)
   const pinsOfGroup = (group: Group) =>
     commentsWithPins(commentsOnGroup(project.comments, page, group), commentsHidden, openCommentId)
-  const openCardComment = findOpenCommentOnPageOrGroup(project, page, openCommentId)
+  const openCardComment = findCommentToOpenOnPage(project, page, openCommentId, isPictureOpenLarge)
   useOpenPinScrolledIntoSight(openCardComment?.id ?? null)
   // With comments off there are no Comment buttons, except the one whose new comment is being written.
   const showsCommentButton = (anchorId: string) => !commentsHidden || newCommentPlace?.anchorId === anchorId
@@ -187,11 +188,18 @@ function PictureTile(props: { project: ProjectData; page: Page; group: Group | n
   )
 }
 
-// A picture's comments open large with it, so only a group's or page's own comments open their card on the page.
-function findOpenCommentOnPageOrGroup(project: ProjectData, page: Page, openCommentId: string | null) {
+// Any comment on this page opens its card here, beside its pin, except a picture's while the picture is open large,
+// which shows the card itself.
+function findCommentToOpenOnPage(
+  project: ProjectData,
+  page: Page,
+  openCommentId: string | null,
+  isPictureOpenLarge: boolean,
+) {
   const openComment = project.comments.find((comment) => comment.id === openCommentId)
-  const isOnPageOrGroup = openComment?.target.page === page.slug && openComment.target.picture === null
-  return isOnPageOrGroup && openComment.isFound ? openComment : null
+  const isOnThisPage = openComment?.isFound === true && openComment.target.page === page.slug
+  const isOnPictureOpenLarge = openComment?.target.picture !== null && isPictureOpenLarge
+  return isOnThisPage && !isOnPictureOpenLarge ? openComment : null
 }
 
 function newCommentPlaceForPage(page: Page): NewCommentPlace {
