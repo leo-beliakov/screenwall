@@ -34,6 +34,12 @@ async function run(workingFolder: string, ...commandArguments: string[]): Promis
   return { exitCode, output: output.join('\n'), errors: errors.join('\n') }
 }
 
+// A message counts as new once it's later than the agent's read, and both are timed to the millisecond.
+async function waitForTheClockToTick(): Promise<void> {
+  const startedAt = Date.now()
+  while (Date.now() === startedAt) await new Promise((resolve) => setTimeout(resolve, 1))
+}
+
 function startCommentOnPicture(appFolder: string, store: CommentStore, text = 'Move the button lower.') {
   return store.startComment({
     target: { page: 'current', group: 'settings', picture: 'password_set' },
@@ -145,6 +151,7 @@ describe('answering comments', () => {
     const { appFolder, store } = makeApp()
     const comment = await startCommentOnPicture(appFolder, store)
     await run(appFolder)
+    await waitForTheClockToTick()
     await store.addMessageFromYou(comment.id, 'And make it red.')
 
     const answer = await run(appFolder, 'ready', commentToken(comment), 'Moved it lower.')
