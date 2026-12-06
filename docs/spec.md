@@ -207,7 +207,7 @@ you ask it to, like "address the Screenwall comments".
   and now side by side.
 - A pin marks a spot, not an element on the screen. When a redraw moves things, the pin stays where it was put, and the
   copy shows what it was on.
-- If a comment's picture, group or page is gone, the comment waits in the Not found list until you mark it done, and
+- If a comment's picture, group or page is gone, the comment waits in the Not found list until you resolve it, and
   finds its picture again by itself if the picture comes back. A render that fails halfway can't wipe out comments.
 
 ### Whose turn it is
@@ -216,8 +216,10 @@ you ask it to, like "address the Screenwall comments".
   agent puts it on you.
 - The agent marks a comment Ready for review once it has drawn the picture again and seen the fix. Otherwise it answers
   with a question, or with why it can't.
-- Only you mark a comment Done. Done comments leave the page and wait in the Done list; replying to one, or its Open
-  again button, opens it again. Clear empties the Done list, deleting those comments and the copies no other comment uses, after asking once.
+- Only you resolve a comment, with Resolve at the top of its card, beside Close and away from Send, so it isn't taken
+  for a way to close the card. A resolved comment leaves the page and waits in the Resolved list, and for a few seconds
+  a note at the bottom of the window offers Undo. Replying to a resolved comment, or its Reopen button, opens it again.
+  Clear empties the Resolved list, deleting those comments and the copies no other comment uses, after asking once.
 - While a comment waits on the agent, it shows when an agent last read it, like "Agent read this 4 minutes ago".
   Nothing is locked: if you add, change or finish something in a comment after an agent read it, the agent's answer is
   refused and it's shown what changed. That also stops a second agent from answering a comment another one answered.
@@ -238,10 +240,11 @@ you ask it to, like "address the Screenwall comments".
   while the pointer is on it, so a short message stays short.
 - A Show comments switch, in the sidebar and at the top of the large view, turns comments off: no pins and no Comment
   buttons, just the screens. Screenwall remembers it for each project.
-- Each page in the sidebar shows how many of its comments aren't done, in a filled badge when any of them is your turn.
+- Each page in the sidebar shows how many of its comments aren't resolved, in a filled badge when any of them is your
+  turn.
 - A Comments entry at the bottom of the sidebar opens a page with every comment in the project: your turn, waiting on
-  the agent, Not found, and Done. The entry shows how many comments aren't done in the whole project. The Comments page
-  also shows comments while they're off.
+  the agent, Not found, and Resolved. The entry shows how many comments aren't resolved in the whole project. The
+  Comments page also shows comments while they're off.
 - Each comment has its own address: its picture's or page's address plus `?comment=` and its id, like
   `…/current/settings/password_set?comment=k3x9m2`. A picture's comment opened on the page has the page's address
   plus `?comment=`. The Comments page is `…/comments`, made unique the way Unsorted's

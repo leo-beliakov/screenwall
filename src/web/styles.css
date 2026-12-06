@@ -1089,6 +1089,36 @@ a.recent-link:hover {
   background: var(--box);
 }
 
+/* Resolve, or Reopen, sits beside Close, away from Send, so it isn't taken for a way to close the card. */
+.comment-card-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.resolve-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-top: -4px;
+  padding: 0 10px 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.resolve-button:hover {
+  background: var(--box);
+  border-color: var(--text);
+}
+
 .comment-messages {
   list-style: none;
   margin: 0;
@@ -1193,19 +1223,48 @@ a.recent-link:hover {
 .message-box-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-}
-
-.message-box-extra {
-  display: flex;
-  gap: 8px;
-  margin-right: auto;
 }
 
 .message-box-problem {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
+}
+
+/* For a few seconds after a comment is resolved, at the bottom of the window, over the large view too. */
+.resolved-note {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  translate: -50% 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 7px 7px 14px;
+  color: #fff;
+  background: var(--text);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.resolved-note button {
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  border: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.resolved-note button:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .then-and-now {

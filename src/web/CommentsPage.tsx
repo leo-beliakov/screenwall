@@ -8,11 +8,11 @@ import { addressOfComment, isYourTurn, labelsOfTarget } from './commentsOnWall.t
 import { Link } from './Link.tsx'
 
 // Every comment in the project on one page, in the order of the wall, whether or not comments are off: your turn first,
-// then what waits on the agent, what isn't on the wall any more, and what's done.
+// then what waits on the agent, what isn't on the wall any more, and what's resolved.
 
 const NOT_FOUND_NOTE =
   'What these comments are on was renamed or removed. Each one finds it again if it comes back; ' +
-  'mark it done if it won’t.'
+  'resolve it if it won’t.'
 
 export function CommentsPage({ project }: { project: ProjectData }) {
   const { openCommentId } = useCommentsOnScreen()
@@ -21,7 +21,7 @@ export function CommentsPage({ project }: { project: ProjectData }) {
   const yourTurn = foundComments.filter(isYourTurn)
   const waitingOnAgent = foundComments.filter((comment) => !isYourTurn(comment))
   const notFound = openComments.filter((comment) => !comment.isFound)
-  const done = project.comments.filter((comment) => comment.status === 'done')
+  const resolved = project.comments.filter((comment) => comment.status === 'done')
   const hasComments = project.comments.length > 0
   const hasUnreadableFiles = project.unreadableCommentFiles.length > 0
   useOpenCardScrolledIntoSight(openCommentId)
@@ -40,7 +40,7 @@ export function CommentsPage({ project }: { project: ProjectData }) {
         <CommentList title="Your turn" comments={yourTurn} />
         <CommentList title="Waiting on the agent" comments={waitingOnAgent} />
         <CommentList title="Not found" comments={notFound} note={NOT_FOUND_NOTE} />
-        <DoneList comments={done} />
+        <ResolvedList comments={resolved} />
       </div>
     </main>
   )
@@ -68,26 +68,26 @@ function CommentList(props: { title: string; comments: ShownComment[]; note?: st
   )
 }
 
-// Clear deletes every done comment for good, so it asks first.
-function DoneList({ comments }: { comments: ShownComment[] }) {
+// Clear deletes every resolved comment for good, so it asks first.
+function ResolvedList({ comments }: { comments: ShownComment[] }) {
   const { project, reloadProject } = useCommentsOnScreen()
   const [problem, runAction] = useAction()
-  const clearDone = () =>
+  const clearResolved = () =>
     runAction(async () => {
-      const whatGoes = comments.length === 1 ? 'the done comment' : `all ${comments.length} done comments`
+      const whatGoes = comments.length === 1 ? 'the resolved comment' : `all ${comments.length} resolved comments`
       const isSure = window.confirm(`Delete ${whatGoes}? This can’t be undone.`)
       if (!isSure) return
       await clearDoneComments(project.slug)
       await reloadProject()
     })
   const clearButton = (
-    <button type="button" className="button" onClick={clearDone}>
+    <button type="button" className="button" onClick={clearResolved}>
       Clear
     </button>
   )
   return (
     <>
-      <CommentList title="Done" comments={comments} action={clearButton} />
+      <CommentList title="Resolved" comments={comments} action={clearButton} />
       {problem && <p className="message-box-problem">{problem}</p>}
     </>
   )

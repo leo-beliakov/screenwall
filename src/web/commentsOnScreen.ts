@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import { saveCommentsHidden } from './api.ts'
+import { saveCommentsHidden, setCommentDone } from './api.ts'
 import type { ProjectData } from './api.ts'
 import { historyState, navigate, withComment } from './router.ts'
 
 // What every pin, card and Comment button on a project's screen shares: the open comment, whether comments are off,
-// and a way to reload the project after a change.
+// the comment just resolved, and a way to reload the project after a change.
 
 /** The comment state of a project's screen, shared by its pins, cards and buttons. */
 export type CommentsOnScreen = {
@@ -15,8 +15,16 @@ export type CommentsOnScreen = {
   /** Opens a comment's card where it is on what's shown now: beside its pin on the page or in the large view. */
   openCommentHere(commentId: string): void
   closeComment(): void
+  /** Resolves a comment and keeps it as the one just resolved, which the note at the bottom can reopen. */
+  resolveComment(commentId: string): Promise<void>
+  reopenComment(commentId: string): Promise<void>
+  justResolved: JustResolved | null
+  forgetJustResolved(): void
   reloadProject(): Promise<void>
 }
+
+/** The comment resolved last on this screen, and when, so resolving one again shows its note afresh. */
+export type JustResolved = { projectSlug: string; commentId: string; resolvedAt: number }
 
 /** Whether comments were last turned off or on on this screen, and in which project. */
 type CommentsChoice = { projectSlug: string; hidden: boolean }
@@ -39,6 +47,9 @@ export function useCommentsOnScreenState(
   const [choice, setChoice] = useState<CommentsChoice | null>(null)
   const isChoiceForThisProject = choice?.projectSlug === project.slug
   const commentsHidden = isChoiceForThisProject ? choice.hidden : project.commentsHidden
+  // A comment resolved in another project has no note here.
+  const [lastResolved, setLastResolved] = useState<JustResolved | null>(null)
+  const justResolved = lastResolved?.projectSlug === project.slug ? lastResolved : null
 
   const setCommentsHidden = useCallback(
     (hidden: boolean) => {
@@ -56,6 +67,25 @@ export function useCommentsOnScreenState(
     navigate(window.location.pathname, { replace: true, state: historyState() })
   }, [])
 
+  const resolveComment = useCallback(
+    async (commentId: string) => {
+      await setCommentDone(project.slug, commentId, true)
+      await reloadProject()
+      setLastResolved({ projectSlug: project.slug, commentId, resolvedAt: Date.now() })
+    },
+    [project.slug, reloadProject],
+  )
+
+  const reopenComment = useCallback(
+    async (commentId: string) => {
+      await setCommentDone(project.slug, commentId, false)
+      await reloadProject()
+    },
+    [project.slug, reloadProject],
+  )
+
+  const forgetJustResolved = useCallback(() => setLastResolved(null), [])
+
   return useMemo(
     () => ({
       project,
@@ -64,6 +94,10 @@ export function useCommentsOnScreenState(
       setCommentsHidden,
       openCommentHere,
       closeComment,
+      resolveComment,
+      reopenComment,
+      justResolved,
+      forgetJustResolved,
       reloadProject,
     }),
     [
@@ -73,6 +107,10 @@ export function useCommentsOnScreenState(
       setCommentsHidden,
       openCommentHere,
       closeComment,
+      resolveComment,
+      reopenComment,
+      justResolved,
+      forgetJustResolved,
       reloadProject,
     ],
   )

@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import {
-  addCommentMessage,
-  commentCopyAddress,
-  deleteCommentMessage,
-  editCommentMessage,
-  pictureFileAddress,
-  setCommentDone,
-} from './api.ts'
+import { addCommentMessage, commentCopyAddress, deleteCommentMessage, editCommentMessage, pictureFileAddress } from './api.ts'
 import type { CommentMessage, CommentSpot, Picture, ShownComment } from './api.ts'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { findPictureOfTarget, labelsOfTarget } from './commentsOnWall.ts'
@@ -27,8 +20,9 @@ const STATUS_WORDS: Record<ShownComment['status'], string> = {
   'waiting-on-agent': 'Waiting on the agent',
   question: 'Your turn: the agent answered',
   'ready-for-review': 'Your turn: ready for review',
-  done: 'Done',
+  done: 'Resolved',
 }
+const RESOLVED_NOTE_MS = 8_000
 const CARD_GAP = 12
 const WINDOW_MARGIN = 12
 const THUMBNAIL_WIDTH = 132
@@ -195,13 +189,13 @@ export function NewCommentCard(props: {
   )
 }
 
-/** A comment's messages and what's next: reply, change or delete what the agent hasn't answered, or finish it. */
+/** A comment's messages and what's next: reply, change or delete what the agent hasn't answered, or resolve it. */
 export function CommentCard(props: { comment: ShownComment; title?: ReactNode; onClose?: () => void }) {
   const { comment, onClose } = props
-  const { project, reloadProject } = useCommentsOnScreen()
+  const { project, reloadProject, resolveComment, reopenComment } = useCommentsOnScreen()
   const [problem, runAction] = useAction()
   const now = useNow()
-  const isDone = comment.status === 'done'
+  const isResolved = comment.status === 'done'
   const isReadyForReview = comment.status === 'ready-for-review'
   const title = props.title ?? labelsOfTarget(project, comment.target).join(' › ')
 
@@ -209,18 +203,13 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
     await addCommentMessage(project.slug, comment.id, text)
     await reloadProject()
   }
-  // A done comment leaves the wall, so its card closes with it.
-  const markDoneOrOpenAgain = () =>
+  // A resolved comment leaves the wall, so its card closes with it; the note at the bottom can bring it back.
+  const resolveOrReopen = () =>
     runAction(async () => {
-      await setCommentDone(project.slug, comment.id, !isDone)
-      await reloadProject()
-      if (!isDone) onClose?.()
+      if (isResolved) return reopenComment(comment.id)
+      await resolveComment(comment.id)
+      onClose?.()
     })
-  const doneButton = (
-    <button type="button" className="button" onClick={markDoneOrOpenAgain}>
-      {isDone ? 'Open again' : 'Done'}
-    </button>
-  )
 
   return (
     <article className="comment-card-body" data-comment-card={comment.id}>
@@ -229,11 +218,14 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
           <p className="comment-card-target">{title}</p>
           <p className="comment-card-status">{describeStatus(comment, now)}</p>
         </div>
-        {onClose && (
-          <button type="button" className="comment-card-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-            <CrossIcon />
-          </button>
-        )}
+        <div className="comment-card-actions">
+          <ResolveButton isResolved={isResolved} onClick={resolveOrReopen} />
+          {onClose && (
+            <button type="button" className="comment-card-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+              <CrossIcon />
+            </button>
+          )}
+        </div>
       </header>
       <ol className="comment-messages">
         {comment.messages.map((message) => (
@@ -244,13 +236,49 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
       {problem && <p className="message-box-problem">{problem}</p>}
       <MessageBox
         key={comment.id}
-        placeholder={isDone ? 'Reply to open it again' : 'Reply'}
+        placeholder={isResolved ? 'Reply to reopen it' : 'Reply'}
         sendLabel="Send"
         onSend={reply}
-        onCancel={onClose}
-        extraActions={doneButton}
+        onEscape={onClose}
       />
     </article>
+  )
+}
+
+// Up beside Close, away from Send, so it isn't taken for a way to close the card.
+function ResolveButton({ isResolved, onClick }: { isResolved: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="resolve-button" onClick={onClick}>
+      {isResolved ? <ReopenIcon /> : <CheckIcon />}
+      {isResolved ? 'Reopen' : 'Resolve'}
+    </button>
+  )
+}
+
+/** The note at the bottom of the window for a few seconds after resolving a comment, with Undo to reopen it. */
+export function ResolvedNote() {
+  const { justResolved, forgetJustResolved, reopenComment } = useCommentsOnScreen()
+  const [problem, runAction] = useAction()
+  useEffect(() => {
+    if (justResolved === null) return
+    const timer = setTimeout(forgetJustResolved, RESOLVED_NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [justResolved, forgetJustResolved])
+  if (justResolved === null) return null
+
+  const undo = () =>
+    runAction(async () => {
+      await reopenComment(justResolved.commentId)
+      forgetJustResolved()
+    })
+  return (
+    <div className="resolved-note" role="status">
+      <CheckIcon />
+      <span>{problem ?? 'Comment resolved'}</span>
+      <button type="button" onClick={undo}>
+        Undo
+      </button>
+    </div>
   )
 }
 
@@ -321,8 +349,8 @@ function MessageActions(props: { onEdit: () => void; onDelete: () => void }) {
   )
 }
 
-// A text box that sends on Enter and starts a new line on Shift+Enter; Esc cancels. What you typed stays if sending
-// fails, with the reason under it.
+// A text box that sends on Enter and starts a new line on Shift+Enter. Esc cancels, or, without a Cancel button, calls
+// onEscape. What you typed stays if sending fails, with the reason under it.
 function MessageBox(props: {
   initialText?: string
   placeholder?: string
@@ -330,9 +358,10 @@ function MessageBox(props: {
   autoFocus?: boolean
   onSend: (text: string) => Promise<void>
   onCancel?: () => void
-  extraActions?: ReactNode
+  onEscape?: () => void
 }) {
   const { onSend, onCancel } = props
+  const onEscape = onCancel ?? props.onEscape
   const [text, setText] = useState(props.initialText ?? '')
   const [isSending, setIsSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -353,15 +382,15 @@ function MessageBox(props: {
   }
   const answerKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const isSendKey = event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing
-    const isCancelKey = event.key === 'Escape' && onCancel !== undefined
+    const isEscapeKey = event.key === 'Escape' && onEscape !== undefined
     if (isSendKey) {
       event.preventDefault()
       send()
     }
-    if (isCancelKey) {
+    if (isEscapeKey) {
       event.preventDefault()
       event.stopPropagation()
-      onCancel()
+      onEscape()
     }
   }
 
@@ -383,8 +412,7 @@ function MessageBox(props: {
       />
       {problem && <p className="message-box-problem">{problem}</p>}
       <div className="message-box-actions">
-        <div className="message-box-extra">{props.extraActions}</div>
-        {onCancel && props.extraActions === undefined && (
+        {onCancel && (
           <button type="button" className="button quiet" onClick={onCancel}>
             Cancel
           </button>
@@ -622,6 +650,21 @@ function CheckIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
       <path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function ReopenIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M1.5 4v6h6 M3.6 15a9 9 0 1 0 2.1-9.4L1.5 10"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }

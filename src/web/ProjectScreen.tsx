@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, loadProject, projectChangesAddress, recordProjectOpened } from './api.ts'
 import type { Page, ProjectData } from './api.ts'
-import { CommentIcon, CommentsSwitch } from './Comments.tsx'
+import { CommentIcon, CommentsSwitch, ResolvedNote } from './Comments.tsx'
 import { CommentsContext, useCommentsOnScreenState } from './commentsOnScreen.ts'
 import { commentsAnywhereOnPage, countOpenComments } from './commentsOnWall.ts'
 import type { OpenCommentCount } from './commentsOnWall.ts'
@@ -110,6 +110,7 @@ function ProjectView(props: {
           <LargeView project={project} page={page} groupSlug={route.group} pictureSlug={route.picture} />
         )}
         {problem && <p className="connection-problem">{problem}</p>}
+        <ResolvedNote />
       </div>
     </CommentsContext.Provider>
   )
@@ -229,7 +230,7 @@ function CommentCount({ openComments }: { openComments: OpenCommentCount }) {
   const yourTurnNote = isAnyYourTurn ? ', your turn' : ''
   const className = isAnyYourTurn ? 'comment-count your-turn' : 'comment-count'
   return (
-    <span className={className} title={`${comments} not done${yourTurnNote}`}>
+    <span className={className} title={`${comments} not resolved${yourTurnNote}`}>
       {count}
     </span>
   )
