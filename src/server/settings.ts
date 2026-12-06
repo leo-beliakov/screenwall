@@ -5,7 +5,7 @@ import { makeSlugsUnique } from './names.ts'
 
 // Screenwall's settings file: recent projects, and each project's picture size and whether its comments are off.
 
-/** A project in the recent list: the folder that was opened, its address part, its picture size and pins. */
+/** A recent project: the folder that was opened, its address part, picture size and whether comments are off. */
 export type RecentProject = {
   folder: string
   name: string
