@@ -92,6 +92,11 @@ export function saveCommentsHidden(projectSlug: string, hidden: boolean): Promis
   return requestJson(address, { method: 'PUT', body: { hidden } })
 }
 
+export function saveFoldedPage(projectSlug: string, pageSlug: string, folded: boolean): Promise<void> {
+  const address = `${API}/projects/${encodeURIComponent(projectSlug)}/folded-pages`
+  return requestJson(address, { method: 'PUT', body: { page: pageSlug, folded } })
+}
+
 /** The copy of a picture a comment keeps. It's named after its content, so it never changes. */
 export function commentCopyAddress(projectSlug: string, copyName: string): string {
   return `/_screenwall/copies/${encodeURIComponent(projectSlug)}/${encodeURIComponent(copyName)}`

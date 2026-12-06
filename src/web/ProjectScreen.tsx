@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError, loadProject, projectChangesAddress, recordProjectOpened } from './api.ts'
-import type { Page, ProjectData } from './api.ts'
-import { CommentIcon, CommentsSwitch, ResolvedNote } from './Comments.tsx'
+import { ApiError, loadProject, projectChangesAddress, recordProjectOpened, saveFoldedPage } from './api.ts'
+import type { Page, ProjectData, ShownComment } from './api.ts'
+import { CommentCount, CommentIcon, CommentsSwitch, ResolvedNote } from './Comments.tsx'
 import { CommentsContext, useCommentsOnScreenState } from './commentsOnScreen.ts'
-import { commentsAnywhereOnPage, countOpenComments } from './commentsOnWall.ts'
-import type { OpenCommentCount } from './commentsOnWall.ts'
+import { commentsAnywhereOnPage, commentsOnPageAndItsSubPages, countOpenComments } from './commentsOnWall.ts'
 import { CommentsPage } from './CommentsPage.tsx'
 import { EmptyProject } from './EmptyProject.tsx'
 import { LargeView } from './LargeView.tsx'
@@ -15,6 +14,7 @@ import { MAX_SIZE, MIN_SIZE, usePictureSize, usePinch, useZoomAnchor } from './p
 import { ProjectMenu } from './ProjectMenu.tsx'
 import { addressOf, navigate } from './router.ts'
 import type { ProjectRoute } from './router.ts'
+import { findPlaceOfAddress, fullLabelOf, NO_PLACE, subPagesOf, topLevelPagesOf } from './subPages.ts'
 
 // A project: the list of pages on the left, the open page on the canvas, and the picture open large, if any. The
 // Comments page takes the canvas's place when it's open.
@@ -23,6 +23,12 @@ type LoadedProject = { project: ProjectData | null; problem: string | null }
 
 /** The project as loaded, kept up to date with the server, and a way to load it again at once after a change. */
 type LiveProject = LoadedProject & { reloadProject: () => Promise<void> }
+
+/** Which pages have their sub-pages folded away in the sidebar, and a way to fold or unfold one. */
+type PageFolds = { foldedPages: string[]; setPageFolded(pageSlug: string, folded: boolean): void }
+
+/** The folds last made on this screen, and in which project. */
+type FoldsChoice = { projectSlug: string; foldedPages: string[] }
 
 const CANT_REACH_SCREENWALL = 'Can’t reach Screenwall. Is it still running?'
 
@@ -44,8 +50,9 @@ function ProjectView(props: {
   const scale = size / 100
   const rememberZoomAnchor = useZoomAnchor(canvasRef, scale)
   const isCommentsPage = route.page === project.commentsPageSlug
-  const page = isCommentsPage ? null : findPage(project.pages, route.page)
-  const isPictureOpenLarge = page !== null && route.picture !== null
+  const place = isCommentsPage ? NO_PLACE : findPlaceOfAddress(project.pages, route.page, route.partsAfterPage)
+  const { page, groupSlug, pictureSlug } = place
+  const isPictureOpenLarge = page !== null && pictureSlug !== null
   const commentsOnScreen = useCommentsOnScreenState(project, route.comment, reloadProject)
   usePinch((factor, clientX, clientY) => {
     // A picture open large takes the pinch itself; the page behind it keeps its size. The Comments page has no
@@ -55,7 +62,7 @@ function ProjectView(props: {
     changeSize((previous) => previous * factor)
   })
   const hasPictures = project.pages.some(pageHasPictures)
-  const screenName = isCommentsPage ? 'Comments' : page?.label
+  const screenName = isCommentsPage ? 'Comments' : page && fullLabelOf(project.pages, page)
   useDocumentTitle(screenName ? `${screenName} – ${project.name}` : project.name)
 
   if (!project.folderExists) {
@@ -106,8 +113,8 @@ function ProjectView(props: {
         ) : (
           <PageNotFound project={project} pageSlug={route.page ?? ''} />
         )}
-        {page && route.picture !== null && (
-          <LargeView project={project} page={page} groupSlug={route.group} pictureSlug={route.picture} />
+        {page && pictureSlug !== null && (
+          <LargeView project={project} page={page} groupSlug={groupSlug} pictureSlug={pictureSlug} />
         )}
         {problem && <p className="connection-problem">{problem}</p>}
         <ResolvedNote />
@@ -189,21 +196,104 @@ function ProjectWithoutPages({ project, children }: { project: ProjectData; chil
 }
 
 function PageList({ project, currentPage }: { project: ProjectData; currentPage: Page | null }) {
+  const { foldedPages, setPageFolded } = usePageFolds(project)
   return (
     <nav className="page-list" aria-label="Pages">
-      {project.pages.map((page) => (
-        <Link
-          key={page.slug}
-          to={addressOf(project.slug, page.slug)}
-          className="page-link"
-          current={page === currentPage}
-        >
-          <span className="page-link-label">{page.label}</span>
-          <CommentCount openComments={countOpenComments(commentsAnywhereOnPage(project.comments, page))} />
-        </Link>
-      ))}
+      {topLevelPagesOf(project.pages).map((page) =>
+        page.subPageSlugs.length === 0 ? (
+          <PageLink
+            key={page.slug}
+            project={project}
+            page={page}
+            isCurrent={page === currentPage}
+            comments={commentsAnywhereOnPage(project.comments, page)}
+          />
+        ) : (
+          <PageWithSubPages
+            key={page.slug}
+            project={project}
+            page={page}
+            currentPage={currentPage}
+            isFolded={foldedPages.includes(page.slug)}
+            setFolded={(folded) => setPageFolded(page.slug, folded)}
+          />
+        ),
+      )}
     </nav>
   )
+}
+
+// A page's sub-pages are listed under it, and the arrow in the sidebar's margin folds them away. Folded, the page
+// shows their comment counts added to its own, and stays highlighted while one of them is open.
+function PageWithSubPages(props: {
+  project: ProjectData
+  page: Page
+  currentPage: Page | null
+  isFolded: boolean
+  setFolded: (folded: boolean) => void
+}) {
+  const { project, page, currentPage, isFolded, setFolded } = props
+  const isSubPageOpen = currentPage?.parentSlug === page.slug
+  const isCurrent = currentPage === page || (isFolded && isSubPageOpen)
+  const comments = isFolded
+    ? commentsOnPageAndItsSubPages(project.comments, page)
+    : commentsAnywhereOnPage(project.comments, page)
+  const foldAction = isFolded ? `Unfold ${page.label}` : `Fold ${page.label}`
+  return (
+    <>
+      <div className="foldable-page">
+        <PageLink project={project} page={page} isCurrent={isCurrent} comments={comments} />
+        <button
+          type="button"
+          className="fold-button"
+          aria-expanded={!isFolded}
+          aria-label={foldAction}
+          title={foldAction}
+          onClick={() => setFolded(!isFolded)}
+        >
+          <FoldArrowIcon />
+        </button>
+      </div>
+      {!isFolded && (
+        <div className="sub-page-list">
+          {subPagesOf(project.pages, page).map((subPage) => (
+            <PageLink
+              key={subPage.slug}
+              project={project}
+              page={subPage}
+              isCurrent={subPage === currentPage}
+              comments={commentsAnywhereOnPage(project.comments, subPage)}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function PageLink(props: { project: ProjectData; page: Page; isCurrent: boolean; comments: ShownComment[] }) {
+  const { project, page, isCurrent, comments } = props
+  return (
+    <Link to={addressOf(project.slug, page.slug)} className="page-link" current={isCurrent}>
+      <span className="page-link-label">{page.label}</span>
+      <CommentCount openComments={countOpenComments(comments)} />
+    </Link>
+  )
+}
+
+// A fold made here shows at once and is saved in the background; until then, and in another project, the saved
+// folds hold.
+function usePageFolds(project: ProjectData): PageFolds {
+  const [choice, setChoice] = useState<FoldsChoice | null>(null)
+  const isChoiceForThisProject = choice?.projectSlug === project.slug
+  const foldedPages = isChoiceForThisProject ? choice.foldedPages : project.foldedPages
+  const setPageFolded = (pageSlug: string, folded: boolean) => {
+    const otherFoldedPages = foldedPages.filter((foldedPage) => foldedPage !== pageSlug)
+    const newFoldedPages = folded ? [...otherFoldedPages, pageSlug] : otherFoldedPages
+    setChoice({ projectSlug: project.slug, foldedPages: newFoldedPages })
+    saveFoldedPage(project.slug, pageSlug, folded).catch(() => {})
+  }
+  return { foldedPages, setPageFolded }
 }
 
 function CommentsLink({ project, isCurrent }: { project: ProjectData; isCurrent: boolean }) {
@@ -219,20 +309,6 @@ function CommentsLink({ project, isCurrent }: { project: ProjectData; isCurrent:
       </span>
       <CommentCount openComments={countOpenComments(project.comments)} />
     </Link>
-  )
-}
-
-// Hollow while every comment waits on the agent, filled once any of them is your turn.
-function CommentCount({ openComments }: { openComments: OpenCommentCount }) {
-  const { count, isAnyYourTurn } = openComments
-  if (count === 0) return null
-  const comments = count === 1 ? '1 comment' : `${count} comments`
-  const yourTurnNote = isAnyYourTurn ? ', your turn' : ''
-  const className = isAnyYourTurn ? 'comment-count your-turn' : 'comment-count'
-  return (
-    <span className={className} title={`${comments} not resolved${yourTurnNote}`}>
-      {count}
-    </span>
   )
 }
 
@@ -266,13 +342,6 @@ function PageNotFound({ project, pageSlug }: { project: ProjectData; pageSlug: s
   )
 }
 
-function findPage(pages: Page[], pageSlug: string | null): Page | null {
-  if (pageSlug === null) return pages[0] ?? null
-  const exactMatch = pages.find((page) => page.slug === pageSlug)
-  const caseInsensitiveMatch = pages.find((page) => page.slug.toLowerCase() === pageSlug.toLowerCase())
-  return exactMatch ?? caseInsensitiveMatch ?? null
-}
-
 function pageHasPictures(page: Page): boolean {
   return page.loosePictures.length > 0 || page.groups.some((group) => group.pictures.length > 0)
 }
@@ -281,4 +350,12 @@ function useDocumentTitle(title: string): void {
   useEffect(() => {
     document.title = title
   }, [title])
+}
+
+function FoldArrowIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
 }

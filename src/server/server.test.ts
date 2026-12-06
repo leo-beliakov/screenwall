@@ -346,6 +346,16 @@ describe('comments', () => {
     expect(hidden).toBe(true)
     expect((await readProject()).commentsHidden).toBe(false)
   })
+
+  it('remembers which pages are folded', async () => {
+    await sendJson('folded-pages', { page: 'references', folded: true }, 'PUT')
+    await sendJson('folded-pages', { page: 'ideas', folded: true }, 'PUT')
+    await sendJson('folded-pages', { page: 'references', folded: false }, 'PUT')
+    const withoutPage = await sendJson('folded-pages', { folded: true }, 'PUT')
+
+    expect((await readProject()).foldedPages).toEqual(['ideas'])
+    expect(withoutPage.status).toBe(400)
+  })
 })
 
 describe('stopping once no tab is open', () => {

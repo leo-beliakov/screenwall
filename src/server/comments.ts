@@ -418,9 +418,9 @@ export function commentsPageSlugFor(pages: Page[]): string {
   return slug
 }
 
-/** The parts of a comment's address, like ["current", "settings", "password_set"]. */
+/** The parts of a comment's address, like ["current", "settings", "password_set"]. A sub-page takes two. */
 export function partsOfTarget(target: CommentTarget): string[] {
-  return [target.page, target.group, target.picture].filter((part) => part !== null)
+  return [...target.page.split('/'), target.group, target.picture].filter((part) => part !== null)
 }
 
 export function addressOfTarget(target: CommentTarget): string {
@@ -495,7 +495,7 @@ function isAgentRead(value: unknown): value is AgentRead {
 function isCommentTarget(value: unknown): value is CommentTarget {
   const target = value as CommentTarget | null
   return (
-    isAddressPart(target?.page) &&
+    isPageAddress(target?.page) &&
     (target.group === null || isAddressPart(target.group)) &&
     (target.picture === null || isAddressPart(target.picture))
   )
@@ -558,23 +558,31 @@ function startsWithParts(parts: string[], prefix: string[]): boolean {
   return prefix.length <= parts.length && prefix.every((part, index) => parts[index] === part)
 }
 
-// A moved comment keeps its kind: a picture comment still names a picture, a group comment a group.
+// A moved comment keeps its kind: a picture comment still names a picture, a group comment a group. Its kind and
+// how many parts its new address has tell whether that address starts with a sub-page, which takes two parts. A
+// sub-page has no loose pictures, so page/group/picture is never a sub-page's loose picture.
 function movedTarget(target: CommentTarget, fromParts: string[], toParts: string[]): CommentTarget | null {
   const parts = [...toParts, ...partsOfTarget(target).slice(fromParts.length)]
   const kind = kindOfTarget(target)
   if (!parts.every(isAddressPart)) return null
+  const subPage = parts.slice(0, 2).join('/')
   if (kind === 'page' && parts.length === 1) return { page: parts[0], group: null, picture: null }
+  if (kind === 'page' && parts.length === 2) return { page: subPage, group: null, picture: null }
   if (kind === 'group' && parts.length === 2) return { page: parts[0], group: parts[1], picture: null }
+  if (kind === 'group' && parts.length === 3) return { page: subPage, group: parts[2], picture: null }
   if (kind === 'picture' && parts.length === 2) return { page: parts[0], group: null, picture: parts[1] }
   if (kind === 'picture' && parts.length === 3) return { page: parts[0], group: parts[1], picture: parts[2] }
+  if (kind === 'picture' && parts.length === 4) return { page: subPage, group: parts[2], picture: parts[3] }
   return null
 }
 
 function cantMoveError(target: CommentTarget, toParts: string[]): CommentError {
   const addressRules: Record<TargetKind, string> = {
-    picture: 'a picture’s address is page/group/picture, or page/picture for one loose on its page',
-    group: 'a group’s address is page/group',
-    page: 'a page’s address is just its name',
+    picture:
+      'a picture’s address is page/group/picture, page/picture for one loose on its page, or ' +
+      'page/sub-page/group/picture on a sub-page',
+    group: 'a group’s address is page/group, or page/sub-page/group on a sub-page',
+    page: 'a page’s address is just its name, and a sub-page’s is page/sub-page',
   }
   const addressRule = addressRules[kindOfTarget(target)]
   const whatCantMove = `the comment on ${addressOfTarget(target)} can’t go to ${toParts.join('/')}`
@@ -598,6 +606,13 @@ function compareWallPositions(a: number[], b: number[]): number {
   const firstDifference = a.findIndex((value, index) => value !== b[index])
   if (firstDifference === -1) return 0
   return a[firstDifference] < b[firstDifference] ? -1 : 1
+}
+
+// A page's own name, or a sub-page's: its page's name and its own, like "references/opal".
+function isPageAddress(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const parts = value.split('/')
+  return parts.length <= 2 && parts.every(isAddressPart)
 }
 
 function isAddressPart(value: unknown): value is string {

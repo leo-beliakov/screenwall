@@ -336,6 +336,50 @@ a.recent-link:hover {
   font-weight: 600;
 }
 
+/* The arrow that folds a page's sub-pages hangs in the sidebar's margin, so every page's name starts at the same
+   edge. */
+.foldable-page {
+  position: relative;
+}
+
+.fold-button {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -13px;
+  width: 15px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-quiet);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.fold-button:hover {
+  color: var(--text);
+}
+
+.fold-button svg {
+  transition: transform 0.15s;
+}
+
+.fold-button[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+/* A page's sub-pages, indented under it, with a thin line down their left side. */
+.sub-page-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 2px 14px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+
 /* The Comments entry, the comments switch and the size slider sit at the bottom of the sidebar. */
 .sidebar-bottom {
   margin-top: auto;
@@ -482,6 +526,25 @@ a.recent-link:hover {
   margin: 0;
 }
 
+/* Above a sub-page's name, its page's, as the way back. */
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  font-size: 13px;
+  color: var(--text-quiet);
+}
+
+.breadcrumb a {
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 .made {
   margin: 2px 0 0;
   color: var(--text-quiet);
@@ -522,6 +585,19 @@ a.recent-link:hover {
   margin: 0;
 }
 
+.sub-page-link {
+  text-decoration: none;
+}
+
+.sub-page-link:hover {
+  text-decoration: underline;
+}
+
+.sub-page-size {
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
 .group-header .note {
   margin-top: 4px;
 }
@@ -550,6 +626,11 @@ a.recent-link:hover {
   text-decoration: none;
   cursor: zoom-in;
   scroll-margin: 16px 24px;
+}
+
+/* A sub-page's first pictures open the sub-page, not the picture. */
+.picture.first-picture {
+  cursor: pointer;
 }
 
 /* The label is never wider than its picture: long ones are cut short with "…" and shown whole on hover. */

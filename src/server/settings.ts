@@ -3,9 +3,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { makeSlugsUnique } from './names.ts'
 
-// Screenwall's settings file: recent projects, and each project's picture size and whether its comments are off.
+// Screenwall's settings file: recent projects, and each project's picture size, whether its comments are off and
+// which of its pages are folded.
 
-/** A recent project: the folder that was opened, its address part, picture size and whether comments are off. */
+/** A recent project: its folder, address part, picture size, whether comments are off and which pages are folded. */
 export type RecentProject = {
   folder: string
   name: string
@@ -13,6 +14,8 @@ export type RecentProject = {
   lastOpened: number
   pictureSize: number
   commentsHidden: boolean
+  /** The pages whose sub-pages are folded away in the sidebar, by address part. */
+  foldedPages: string[]
 }
 
 /** Reads and writes the settings file. Every call reads the file fresh, so two Screenwalls don't undo each other. */
@@ -23,6 +26,7 @@ export type SettingsStore = {
   removeProject(slug: string): void
   setPictureSize(slug: string, size: number): void
   setCommentsHidden(slug: string, hidden: boolean): void
+  setPageFolded(slug: string, pageSlug: string, folded: boolean): void
 }
 
 type SettingsFile = { recentProjects: RecentProject[] }
@@ -81,6 +85,7 @@ export function createSettingsStore(filePath: string): SettingsStore {
         lastOpened: Date.now(),
         pictureSize: DEFAULT_PICTURE_SIZE,
         commentsHidden: false,
+        foldedPages: [],
       }
       settings.recentProjects.push(project)
       writeSettings(settings)
@@ -99,6 +104,13 @@ export function createSettingsStore(filePath: string): SettingsStore {
 
     setCommentsHidden(slug, hidden) {
       changeProject(slug, (project) => (project.commentsHidden = hidden))
+    },
+
+    setPageFolded(slug, pageSlug, folded) {
+      changeProject(slug, (project) => {
+        const otherFoldedPages = project.foldedPages.filter((foldedPage) => foldedPage !== pageSlug)
+        project.foldedPages = folded ? [...otherFoldedPages, pageSlug] : otherFoldedPages
+      })
     },
   }
 
@@ -129,5 +141,8 @@ function isRecentProject(value: unknown): value is RecentProject {
 // Projects saved before a setting existed get its default.
 function withSettingsInRange(project: RecentProject): RecentProject {
   const pictureSize = clampPictureSize(project.pictureSize)
-  return { ...project, pictureSize, commentsHidden: project.commentsHidden === true }
+  const commentsHidden = project.commentsHidden === true
+  const savedFoldedPages: unknown[] = Array.isArray(project.foldedPages) ? project.foldedPages : []
+  const foldedPages = savedFoldedPages.filter((page): page is string => typeof page === 'string')
+  return { ...project, pictureSize, commentsHidden, foldedPages }
 }

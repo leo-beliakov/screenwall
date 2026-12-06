@@ -21,6 +21,7 @@ import type { Size, ZoomLimits } from './largeViewSize.ts'
 import { findPictureTile, pictureAddress } from './PageCanvas.tsx'
 import { usePinch } from './pictureSize.ts'
 import { addressOf, historyState, navigate } from './router.ts'
+import { parentOf } from './subPages.ts'
 
 // A picture open large over the page, as big as fits the window; a long one, like a screen that scrolls, opens at the
 // size of the others and scrolls. Pinching zooms it. The page stays visible behind a dark veil, and the picture grows
@@ -130,7 +131,8 @@ export function LargeView(props: {
   usePreloadedPictures(project.slug, [previous?.picture, next?.picture])
   useSlideInOnStep(pictureRef, index)
   useFocusOnOpen(viewRef)
-  const titleParts = [page.label, shown?.group?.label].filter((part) => part !== undefined)
+  const parentLabel = parentOf(project.pages, page)?.label
+  const titleParts = [parentLabel, page.label, shown?.group?.label].filter((part) => part !== undefined)
 
   return (
     <div

@@ -202,6 +202,35 @@ export const DEMO_PICTURES: DemoPicture[] = [
     ],
   }),
 
+  phone("5_references/1_app_one/1_setup/1_welcome.png", {
+    content: [picturePlaceholder(560), caption("BLOCK WHAT DISTRACTS YOU")],
+    footer: [filledButton("START")],
+  }),
+  phone("5_references/1_app_one/1_setup/2_pick_apps.png", {
+    content: [textBars(1), appGrid(APP_NAMES, ["VIDEO", "GAMES"])],
+    footer: [filledButton("BLOCK 2 APPS")],
+  }),
+  phone("5_references/1_app_one/2_blocked/1_wait_a_moment.png", {
+    content: [gap(64), bigText("5"), caption("SECONDS BEFORE VIDEO OPENS"), textBars(2)],
+    footer: [outlineButton("CLOSE VIDEO")],
+  }),
+  phone("5_references/2_app_two/1_main/1_home.png", {
+    content: [card("FOCUS SESSION", "45 MINUTES"), listRows(["DEEP WORK", "EVENING", "WEEKEND"])],
+    footer: [filledButton("START SESSION")],
+  }),
+  phone("5_references/2_app_two/1_main/2_in_a_session.png", {
+    content: [gap(64), bigText("44:59"), caption("LEFT OF YOUR SESSION"), progressBar(0.02)],
+    footer: [outlineButton("GIVE UP")],
+  }),
+  phone("5_references/3_store_pages/1_app_one.png", {
+    content: [card("APP ONE", "4.6 STARS, 12K REVIEWS"), picturePlaceholder(480), textBars(3)],
+    footer: [filledButton("INSTALL")],
+  }),
+  phone("5_references/3_store_pages/2_app_two.png", {
+    content: [card("APP TWO", "4.8 STARS, 30K REVIEWS"), picturePlaceholder(480), textBars(3)],
+    footer: [filledButton("INSTALL")],
+  }),
+
   phone("lock_screen.png", {
     content: [gap(64), bigText("9:41"), caption("MONDAY 30 NOVEMBER"), gap(96), card("WORK BLOCKING", "UNTIL 17:00")],
     footer: [caption("SWIPE UP TO UNLOCK")],

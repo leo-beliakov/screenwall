@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { RefObject } from 'react'
+import { compareNames } from '../server/names.ts'
 import { pictureFileAddress, startComment } from './api.ts'
 import type { CommentTarget, Group, Page, Picture, ProjectData } from './api.ts'
 import {
   CommentButton,
   commentAnchorSelector,
   CommentCard,
+  CommentCount,
   FloatingCard,
   NewCommentCard,
   PicturePins,
@@ -13,14 +15,24 @@ import {
   PinsBesideName,
 } from './Comments.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
-import { commentsOnGroup, commentsOnPageItself, commentsOnPicture, commentsWithPins } from './commentsOnWall.ts'
+import {
+  commentsAnywhereOnPage,
+  commentsOnGroup,
+  commentsOnPageItself,
+  commentsOnPicture,
+  commentsWithPins,
+  countOpenComments,
+} from './commentsOnWall.ts'
+import { Link } from './Link.tsx'
 import { Note } from './Note.tsx'
 import { addressOf, isPlainLeftClick, navigate } from './router.ts'
+import { fullLabelOf, parentOf, subPagesOf } from './subPages.ts'
 import { formatTimeAgo } from './time.ts'
 import { useNow } from './useNow.ts'
 
-// The canvas: the page's name, time and note, then one row of pictures per group, the loose pictures and the
-// skipped line. It scrolls down; each row scrolls sideways on its own, so scrolling one leaves the others where they are.
+// The canvas: the page's name, time and note, then one row of pictures per group, a row for each sub-page among
+// them, the loose pictures and the skipped line. It scrolls down; each row scrolls sideways on its own, so scrolling
+// one leaves the others where they are.
 
 const SCROLL_MEMORY_KEY = 'screenwall-scroll:'
 
@@ -29,6 +41,9 @@ type ScrollPosition = { top: number; rows: Record<string, number> }
 
 /** Where a new comment on a group or page goes, and the Comment button its card opens beside. */
 type NewCommentPlace = { target: CommentTarget; anchorId: string; title: string }
+
+/** A row on the canvas: one of the page's groups, or one of its sub-pages. */
+type RowOnPage = { kind: 'group'; group: Group } | { kind: 'sub-page'; subPage: Page }
 
 /** One page of a project, on a canvas that scrolls down, with rows of pictures that scroll sideways. */
 export function PageCanvas(props: {
@@ -43,7 +58,10 @@ export function PageCanvas(props: {
   const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
   const [newCommentPlace, setNewCommentPlace] = useState<NewCommentPlace | null>(null)
   useRememberedScrollPosition(canvasRef, `${project.slug}/${page.slug}`)
-  const isEmptyPage = page.groups.length === 0 && page.loosePictures.length === 0
+  const parent = parentOf(project.pages, page)
+  const pageLabel = fullLabelOf(project.pages, page)
+  const rows = rowsOnPage(page, subPagesOf(project.pages, page))
+  const isEmptyPage = rows.length === 0 && page.loosePictures.length === 0
   const hasSkippedPictures = page.skippedPictureCount > 0 || page.skippedCountStoppedEarly
   const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), commentsHidden, openCommentId)
   const pinsOfGroup = (group: Group) =>
@@ -65,11 +83,20 @@ export function PageCanvas(props: {
     <main className="canvas" ref={canvasRef}>
       <div className="canvas-content">
         <header className="page-header">
+          {parent && (
+            <nav className="breadcrumb" aria-label="Page of this sub-page">
+              <Link to={addressOf(project.slug, parent.slug)}>{parent.label}</Link>
+              <span aria-hidden="true">›</span>
+            </nav>
+          )}
           <div className="title-line">
             <h1 className="page-title">{page.label}</h1>
             <PinsBesideName comments={pagePins} />
             {showsCommentButton('page') && (
-              <CommentButton anchorId="page" onClick={() => setNewCommentPlace(newCommentPlaceForPage(page))} />
+              <CommentButton
+                anchorId="page"
+                onClick={() => setNewCommentPlace(newCommentPlaceForPage(page, pageLabel))}
+              />
             )}
           </div>
           {page.newestPictureTime !== null && (
@@ -78,28 +105,34 @@ export function PageCanvas(props: {
           {page.note && <Note text={page.note} />}
         </header>
         {isEmptyPage && <p className="quiet-line">No pictures on this page yet</p>}
-        {page.groups.map((group) => (
-          <section key={group.folderName} className="group">
-            <div className="group-header">
-              <div className="title-line">
-                <h2 className="group-title">{group.label}</h2>
-                <PinsBesideName comments={pinsOfGroup(group)} />
-                {showsCommentButton(`group/${group.slug}`) && (
-                  <CommentButton
-                    anchorId={`group/${group.slug}`}
-                    onClick={() => setNewCommentPlace(newCommentPlaceForGroup(page, group))}
-                  />
-                )}
+        {rows.map((row) => {
+          if (row.kind === 'sub-page') {
+            return <SubPageRow key={row.subPage.slug} project={project} subPage={row.subPage} scale={scale} />
+          }
+          const { group } = row
+          return (
+            <section key={group.folderName} className="group">
+              <div className="group-header">
+                <div className="title-line">
+                  <h2 className="group-title">{group.label}</h2>
+                  <PinsBesideName comments={pinsOfGroup(group)} />
+                  {showsCommentButton(`group/${group.slug}`) && (
+                    <CommentButton
+                      anchorId={`group/${group.slug}`}
+                      onClick={() => setNewCommentPlace(newCommentPlaceForGroup(page, pageLabel, group))}
+                    />
+                  )}
+                </div>
+                {group.note && <Note text={group.note} />}
               </div>
-              {group.note && <Note text={group.note} />}
-            </div>
-            {group.pictures.length === 0 ? (
-              <p className="quiet-line">No pictures yet</p>
-            ) : (
-              <PictureRow project={project} page={page} group={group} pictures={group.pictures} scale={scale} />
-            )}
-          </section>
-        ))}
+              {group.pictures.length === 0 ? (
+                <p className="quiet-line">No pictures yet</p>
+              ) : (
+                <PictureRow project={project} page={page} group={group} pictures={group.pictures} scale={scale} />
+              )}
+            </section>
+          )
+        })}
         {page.loosePictures.length > 0 && (
           <section className="group loose" aria-label="Pictures outside any group">
             <PictureRow project={project} page={page} group={null} pictures={page.loosePictures} scale={scale} />
@@ -154,9 +187,6 @@ function PictureTile(props: { project: ProjectData; page: Page; group: Group | n
   const commentsHere = commentsOnPicture(project.comments, page, group, picture)
   const pinnedComments = commentsWithPins(commentsHere, commentsHidden, openCommentId)
   const address = pictureAddress(project, page, group, picture)
-  const isSizeKnown = picture.width !== null && picture.height !== null
-  const width = isSizeKnown ? Math.max(1, Math.round((picture.width as number) * scale)) : undefined
-  const height = isSizeKnown ? Math.max(1, Math.round((picture.height as number) * scale)) : undefined
 
   return (
     <a
@@ -172,20 +202,107 @@ function PictureTile(props: { project: ProjectData; page: Page; group: Group | n
         {picture.label}
       </span>
       <span className="picture-frame">
-        <img
-          src={pictureFileAddress(project.slug, picture)}
-          width={width}
-          height={height}
-          style={isSizeKnown ? undefined : { zoom: scale }}
-          alt={picture.label}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-        />
+        <ScaledPicture project={project} picture={picture} scale={scale} alt={picture.label} />
         <PicturePins comments={pinnedComments} isInsideLink />
       </span>
     </a>
   )
+}
+
+// A sub-page's row on its page: its name, which opens it, its size and comment count, then the first picture of each
+// of its rows, which opens it too.
+function SubPageRow({ project, subPage, scale }: { project: ProjectData; subPage: Page; scale: number }) {
+  const address = addressOf(project.slug, subPage.slug)
+  const groupsWithPictures = subPage.groups.filter((group) => group.pictures.length > 0)
+  const openComments = countOpenComments(commentsAnywhereOnPage(project.comments, subPage))
+  return (
+    <section className="group">
+      <div className="group-header">
+        <div className="title-line">
+          <h2 className="group-title">
+            <Link to={address} className="sub-page-link">
+              {subPage.label} ›
+            </Link>
+          </h2>
+          <span className="sub-page-size">{describeSizeOf(subPage)}</span>
+          <CommentCount openComments={openComments} />
+        </div>
+      </div>
+      {groupsWithPictures.length === 0 ? (
+        <p className="quiet-line">No pictures yet</p>
+      ) : (
+        <div className="row" data-row={`sub-page/${subPage.slug}`}>
+          {groupsWithPictures.map((group) => (
+            <FirstPictureTile key={group.folderName} project={project} group={group} scale={scale} to={address} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+// The first picture of one of a sub-page's rows, labelled with the row's name and how many pictures it has.
+function FirstPictureTile(props: { project: ProjectData; group: Group; scale: number; to: string }) {
+  const { project, group, scale, to } = props
+  const pictureCount = group.pictures.length
+  return (
+    <a
+      className="picture first-picture"
+      href={to}
+      onClick={(event) => {
+        if (!isPlainLeftClick(event)) return
+        event.preventDefault()
+        navigate(to)
+      }}
+    >
+      <span className="picture-label" title={`${group.label}: ${countOf(pictureCount, 'picture')}`}>
+        {group.label} · {pictureCount}
+      </span>
+      <span className="picture-frame">
+        <ScaledPicture project={project} picture={group.pictures[0]} scale={scale} alt={group.label} />
+      </span>
+    </a>
+  )
+}
+
+// A picture at the canvas's scale. One whose size isn't known is zoomed instead, once it loads.
+function ScaledPicture(props: { project: ProjectData; picture: Picture; scale: number; alt: string }) {
+  const { project, picture, scale, alt } = props
+  const isSizeKnown = picture.width !== null && picture.height !== null
+  const width = isSizeKnown ? Math.max(1, Math.round((picture.width as number) * scale)) : undefined
+  const height = isSizeKnown ? Math.max(1, Math.round((picture.height as number) * scale)) : undefined
+  return (
+    <img
+      src={pictureFileAddress(project.slug, picture)}
+      width={width}
+      height={height}
+      style={isSizeKnown ? undefined : { zoom: scale }}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+    />
+  )
+}
+
+// A page's sub-pages sit among its own groups, in folder order.
+function rowsOnPage(page: Page, subPages: Page[]): RowOnPage[] {
+  const groupRows = page.groups.map((group): RowOnPage => ({ kind: 'group', group }))
+  const subPageRows = subPages.map((subPage): RowOnPage => ({ kind: 'sub-page', subPage }))
+  return [...groupRows, ...subPageRows].sort((a, b) => compareNames(folderNameOf(a), folderNameOf(b)))
+}
+
+function folderNameOf(row: RowOnPage): string {
+  return row.kind === 'group' ? row.group.folderName : (row.subPage.folderName ?? '')
+}
+
+function describeSizeOf(subPage: Page): string {
+  const pictureCount = subPage.groups.reduce((count, group) => count + group.pictures.length, 0)
+  return `${countOf(subPage.groups.length, 'row')} · ${countOf(pictureCount, 'picture')}`
+}
+
+function countOf(count: number, thing: string): string {
+  return count === 1 ? `1 ${thing}` : `${count} ${thing}s`
 }
 
 // Any comment on this page opens its card here, beside its pin, except a picture's while the picture is open large,
@@ -202,13 +319,13 @@ function findCommentToOpenOnPage(
   return isOnThisPage && !isOnPictureOpenLarge ? openComment : null
 }
 
-function newCommentPlaceForPage(page: Page): NewCommentPlace {
-  return { target: { page: page.slug, group: null, picture: null }, anchorId: 'page', title: page.label }
+function newCommentPlaceForPage(page: Page, pageLabel: string): NewCommentPlace {
+  return { target: { page: page.slug, group: null, picture: null }, anchorId: 'page', title: pageLabel }
 }
 
-function newCommentPlaceForGroup(page: Page, group: Group): NewCommentPlace {
+function newCommentPlaceForGroup(page: Page, pageLabel: string, group: Group): NewCommentPlace {
   const target = { page: page.slug, group: group.slug, picture: null }
-  return { target, anchorId: `group/${group.slug}`, title: `${page.label} › ${group.label}` }
+  return { target, anchorId: `group/${group.slug}`, title: `${pageLabel} › ${group.label}` }
 }
 
 // A comment opened by its address may be on a group further down the page.

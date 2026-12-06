@@ -120,6 +120,15 @@ describe('starting a comment', () => {
     expect(() => parseCommentTarget({ page: 'current', group: 'a/b', picture: null })).toThrow()
     expect(() => parseCommentTarget({ page: 'current' })).toThrow()
   })
+
+  it('takes a sub-page’s address, its page’s name and its own, but no deeper one', () => {
+    const onSubPage = { page: 'references/opal', group: 'setup', picture: 'welcome' }
+
+    expect(parseCommentTarget(onSubPage)).toEqual(onSubPage)
+    expect(() => parseCommentTarget({ page: 'references/opal/setup', group: null, picture: null })).toThrow()
+    expect(() => parseCommentTarget({ page: 'references/..', group: null, picture: null })).toThrow()
+    expect(() => parseCommentTarget({ page: '/opal', group: null, picture: null })).toThrow()
+  })
 })
 
 describe('whose turn it is', () => {
@@ -309,7 +318,47 @@ describe('moving comments', () => {
   })
 })
 
+describe('moving comments onto a sub-page', () => {
+  it('moves comments onto a sub-page and back, each keeping its kind', async () => {
+    const { appFolder, store } = makeApp()
+    const onPicture = await store.startComment(pictureComment(appFolder))
+    const onGroup = await store.startComment(groupComment())
+    const onPage = await store.startComment(pageComment())
+
+    const ontoSubPage = await store.moveComments(['current'], ['references', 'opal'])
+    const backAgain = await store.moveComments(['references', 'opal'], ['current'])
+
+    const targetsOnSubPage = Object.fromEntries(ontoSubPage.map((comment) => [comment.id, comment.target]))
+    expect(targetsOnSubPage[onPicture.id]).toEqual({
+      page: 'references/opal',
+      group: 'settings',
+      picture: 'password_set',
+    })
+    expect(targetsOnSubPage[onGroup.id]).toEqual({ page: 'references/opal', group: 'settings', picture: null })
+    expect(targetsOnSubPage[onPage.id]).toEqual({ page: 'references/opal', group: null, picture: null })
+    expect(backAgain.map((comment) => comment.target.page)).toEqual(['current', 'current', 'current'])
+  })
+})
+
 describe('comments on the wall', () => {
+  it('finds a comment on a sub-page’s picture', async () => {
+    const appFolder = makeTempFolder({ 'screenwall/9_references/1_opal/1_setup/1_welcome.png': pngHeader(100, 200) })
+    tempFolders.push(appFolder)
+    const store = createCommentStore(appFolder)
+    await store.startComment({
+      target: { page: 'references/opal', group: 'setup', picture: 'welcome' },
+      spot: { across: 0.5, down: 0.5 },
+      sizeThen: { width: 100, height: 200 },
+      pictureFile: path.join(appFolder, 'screenwall/9_references/1_opal/1_setup/1_welcome.png'),
+      text: 'Their welcome is shorter.',
+    })
+    const pages = await readPicturesFolder(path.join(appFolder, 'screenwall'))
+
+    const shown = prepareCommentsForPage((await store.readComments()).comments, pages)
+
+    expect(shown.map((comment) => comment.isFound)).toEqual([true])
+  })
+
   it('finds what each comment is on by its exact address, and puts the rest in Not found, last', async () => {
     const { appFolder, store } = makeApp()
     const onPicture = await store.startComment(pictureComment(appFolder))

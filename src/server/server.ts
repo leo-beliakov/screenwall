@@ -64,6 +64,7 @@ export type ProjectData = {
   unreadableCommentFiles: string[]
   commentsPageSlug: string
   commentsHidden: boolean
+  foldedPages: string[]
 }
 
 /** Where Screenwall keeps its settings, its built page (null in development) and the folder guide. */
@@ -235,6 +236,12 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       settings.setCommentsHidden(slug, body.hidden === true)
       return sendNoContent(response)
     }
+    if (action === 'folded-pages' && method === 'PUT') {
+      const body = await readJsonBody(request)
+      if (typeof body.page !== 'string') throw new RequestError(400, 'Say which page to fold.')
+      settings.setPageFolded(slug, body.page, body.folded === true)
+      return sendNoContent(response)
+    }
     if (action === 'opened' && method === 'POST') {
       settings.recordProjectOpened(project.folder, project.name)
       return sendNoContent(response)
@@ -389,6 +396,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       unreadableCommentFiles: unreadableFiles,
       commentsPageSlug: commentsPageSlugFor(pages),
       commentsHidden: project.commentsHidden,
+      foldedPages: project.foldedPages,
     }
   }
 

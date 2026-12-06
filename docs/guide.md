@@ -51,6 +51,32 @@ screenwall/
 This shows two pages, "Current" and "NFC unlock". On Current, the rows are "Onboarding" (Welcome, Permissions,
 Device owner), then "Home", then "Settings".
 
+## Sub-pages
+
+When a page grows too long, split it into sub-pages: a page of references to other apps, say, with one sub-page per
+app. A folder inside a page that holds only folders, no pictures, is a sub-page, and its folders are its groups:
+
+```
+screenwall/
+  9_references/
+    note.md
+    1_app_one/
+      1_setup/
+        1_welcome.png
+      2_blocked/
+        1_blocked_app.png
+    2_app_two/
+      1_main/
+        1_home.png
+```
+
+Screenwall lists "App one" and "App two" under "References" in its sidebar, where they fold away, and the References
+page shows a row for each. A sub-page's address is its page's plus its own name, like `references/app_one`.
+
+- Sub-pages don't nest: inside a sub-page, every folder is a group.
+- A folder that holds pictures is a group, even if it holds folders too.
+- A page can have groups of its own beside its sub-pages, in folder order.
+
 ## Names
 
 - Underscores become spaces: `no_schedules` shows as "No schedules".
@@ -72,9 +98,9 @@ Device owner), then "Home", then "Settings".
 
 ## Notes
 
-A `note.md` in a page folder shows at the top of that page. One in a group folder shows above that group's pictures.
-Use notes to explain an idea: what changed, which option you'd pick and why. Keep them short; bold, italics, lists,
-links and code work.
+A `note.md` in a page or sub-page folder shows at the top of that page. One in a group folder shows above that
+group's pictures. Use notes to explain an idea: what changed, which option you'd pick and why. Keep them short; bold,
+italics, lists, links and code work.
 
 For example, `2_NFC_unlock/note.md`:
 
@@ -86,7 +112,7 @@ tool write the notes as well, or have it replace only the pictures.
 
 ## What doesn't fit
 
-Screenwall reads two folder levels, pages and then groups. Anything else still shows up, last:
+Screenwall reads pages, their sub-pages, and groups. Anything else still shows up, last:
 
 - Pictures straight inside a page folder: a box with no name at the bottom of that page.
 - Pictures straight inside `screenwall`: a page called "Unsorted", last in the list. If `screenwall` has no folders at

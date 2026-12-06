@@ -70,6 +70,33 @@ describe('the example project', () => {
       },
       { label: 'Ideas', slug: 'ideas', hasNote: false, groups: [], loosePictures: [], skippedPictureCount: 0 },
       {
+        label: 'References',
+        slug: 'references',
+        hasNote: true,
+        groups: [{ label: 'Store pages', hasNote: false, pictures: ['App one', 'App two'] }],
+        loosePictures: [],
+        skippedPictureCount: 0,
+      },
+      {
+        label: 'App one',
+        slug: 'references/app_one',
+        hasNote: true,
+        groups: [
+          { label: 'Setup', hasNote: false, pictures: ['Welcome', 'Pick apps'] },
+          { label: 'Blocked', hasNote: false, pictures: ['Wait a moment'] },
+        ],
+        loosePictures: [],
+        skippedPictureCount: 0,
+      },
+      {
+        label: 'App two',
+        slug: 'references/app_two',
+        hasNote: false,
+        groups: [{ label: 'Main', hasNote: false, pictures: ['Home', 'In a session'] }],
+        loosePictures: [],
+        skippedPictureCount: 0,
+      },
+      {
         label: 'Unsorted',
         slug: 'unsorted',
         hasNote: false,
@@ -78,6 +105,15 @@ describe('the example project', () => {
         skippedPictureCount: 0,
       },
     ])
+  })
+
+  it('reads the folders of folders in References as its sub-pages', async () => {
+    const pages = await readPicturesFolder(DEMO_PICTURES_FOLDER)
+    const references = pages.find((page) => page.slug === 'references')
+    const subPages = pages.filter((page) => page.parentSlug !== null)
+
+    expect(references?.subPageSlugs).toEqual(['references/app_one', 'references/app_two'])
+    expect(subPages.map((page) => page.parentSlug)).toEqual(['references', 'references'])
   })
 
   it('reads the size of every kind of picture file', async () => {

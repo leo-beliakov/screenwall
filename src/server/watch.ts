@@ -3,14 +3,14 @@ import type { FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { PICTURES_FOLDER_NAME } from './projects.ts'
 
-// Watches a project's pictures folder and calls back once changes settle. Only the top three levels matter: pages,
-// groups, and the pictures and notes in them.
+// Watches a project's pictures folder and calls back once changes settle. Only the top four levels matter: pages,
+// sub-pages, groups, and the pictures and notes in them.
 
 /** Stops watching when closed. */
 export type FolderWatcher = { close(): void }
 
 const SETTLE_DELAY_MS = 300
-const WATCHED_LEVELS = 3
+const WATCHED_LEVELS = 4
 const MISSING_FOLDER_CHECK_MS = 2_000
 
 /** Calls onChange about 300 ms after the last change, also when a `screenwall` folder appears or goes away. */

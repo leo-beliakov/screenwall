@@ -131,6 +131,33 @@ describe('listing comments', () => {
   })
 })
 
+describe('comments on sub-pages', () => {
+  it('lists a sub-page’s comments by its address or its page’s, naming its page', async () => {
+    const appFolder = makeTempFolder({
+      'screenwall/1_current/2_home/1_empty.png': pngHeader(1000, 2000),
+      'screenwall/9_references/1_opal/1_setup/1_welcome.png': pngHeader(1000, 2000),
+    })
+    tempFolders.push(appFolder)
+    const store = createCommentStore(appFolder)
+    const comment = await store.startComment({
+      target: { page: 'references/opal', group: 'setup', picture: 'welcome' },
+      spot: { across: 0.5, down: 0.5 },
+      sizeThen: { width: 1000, height: 2000 },
+      pictureFile: path.join(appFolder, 'screenwall/9_references/1_opal/1_setup/1_welcome.png'),
+      text: 'Their welcome is shorter.',
+    })
+
+    const onSubPage = await run(appFolder, 'references/opal')
+    const onPage = await run(appFolder, 'references')
+    const onOtherPage = await run(appFolder, 'current')
+
+    expect(onSubPage.output).toContain(`${comment.id}@1  on the picture References › Opal › Setup › Welcome`)
+    expect(onSubPage.output).toContain('Now:  screenwall/9_references/1_opal/1_setup/1_welcome.png')
+    expect(onPage.output).toContain('1 comment on references waits on you.')
+    expect(onOtherPage.output).toContain('No comments on current wait on you.')
+  })
+})
+
 describe('answering comments', () => {
   it('marks a comment ready for review, which takes it off the list', async () => {
     const { appFolder, store } = makeApp()

@@ -1,7 +1,7 @@
 # Screenwall
 
 Stage 1 was agreed with Leo on 2026-11-29 and built the same day. Stage 2, comments for agents, was agreed on
-2026-12-06. "Screenwall" is a working name.
+2026-12-06, and sub-pages on 2026-12-07. "Screenwall" is a working name.
 
 ## What it is
 
@@ -86,19 +86,21 @@ iPhone in another), and an agent can open exactly the page it just made.
 - A page: `http://localhost:4100/leo-applock-android/current`. The page part is the folder name without its order
   number, so reordering pages doesn't break addresses.
 - A picture open large: `http://localhost:4100/leo-applock-android/current/settings/password_set`.
+- A sub-page: its page's address plus its own part, like `…/references/opal`, and a picture on it
+  `…/references/opal/setup/welcome`.
 - The Unsorted page: `…/unsorted`.
 - If two projects have the same folder name, the second one's address gets `-2`.
 - An address for a project Screenwall doesn't know (say, after it was removed from the recent list) goes to the start
   screen with a short message.
 - The browser tab's title is the page and the project, like "Current – leo-applock-android", so tabs are easy to tell
-  apart.
+  apart. A sub-page's names its page too: "References › Opal – leo-applock-android".
 
 ## The page
 
 ### Layout
 
 - On the left: the project's name, which opens the project menu, and the list of pages below it, the open one
-  highlighted, Unsorted last. With only one page, the list is hidden.
+  highlighted, Unsorted last. A page's sub-pages are listed under it. With only one page, the list is hidden.
 - The rest of the window is a canvas that scrolls down.
 - At the top of the canvas: the page's name, "Made 5 minutes ago" under it, then the page's note if it has one.
 - Then the groups, top to bottom in order. Each group is one row of pictures, and all rows start at the same left
@@ -130,6 +132,22 @@ iPhone in another), and an agent can open exactly the page it just made.
 - Plain black and white, light only, in the system font. No color anywhere in stage 1. The one dark surface is the
   veil behind a picture open large.
 
+### Sub-pages
+
+A page that grows too long can be split into sub-pages, like a page of references to other apps split into one page
+per app. The folder rule is in guide.md: a folder inside a page that holds only folders is a sub-page.
+
+- In the sidebar, a page's sub-pages are listed under it, indented, with a thin line down their left side.
+- An arrow beside the page, in the sidebar's margin, folds its sub-pages away and back. They start unfolded, and
+  Screenwall remembers which pages are folded for each project. A folded page shows its sub-pages' comment counts
+  added to its own, and stays highlighted while one of its sub-pages is open.
+- A sub-page looks like any page, with its page's name above its own as a link back.
+- The page itself shows a row for each sub-page, in folder order among its own groups: the sub-page's name, which opens
+  it, how many rows and pictures it has, its comment count, and the first picture of each of its rows, labelled with
+  the row's name and how many pictures it has. Clicking one of those pictures opens the sub-page.
+- "Made 5 minutes ago" on the page counts its sub-pages' pictures too.
+- Sub-pages don't nest: inside a sub-page, every folder is a group.
+
 ### Size
 
 - One slider scales every picture by the same amount, so their sizes stay true to each other: a dialog saved on its
@@ -156,8 +174,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 ### Large view
 
-- Clicking a picture opens it large over the page, as big as fits the window, with its label, group and page above it,
-  and where it is on the page, like "3 of 12".
+- Clicking a picture opens it large over the page, as big as fits the window, with its label, group and page above it
+  (a sub-page's page too), and where it is on the page, like "3 of 12".
 - A long picture, like a screen that scrolls drawn whole, would be too small to read if all of it had to fit. It opens
   at the size the project's other pictures of its width open at, and scrolls down, by trackpad or with the keys that
   scroll. "Long" means all of it would show at less than three quarters of that size; a picture only a little longer
@@ -198,7 +216,8 @@ you ask it to, like "address the Screenwall comments".
 
 - A comment finds its picture by the page, group and picture names without order numbers or file extension, the parts
   of the picture's address, like `current/settings/password_set`. A group comment uses the page and group names, a page
-  comment the page name. Renumbering, drawing again or switching from PNG to WebP keeps the link; renaming doesn't.
+  comment the page name. On a sub-page, its page's name comes first, like `references/opal/setup/welcome`.
+  Renumbering, drawing again or switching from PNG to WebP keeps the link; renaming doesn't.
 - The spot is measured from the picture's top left corner in shares of the picture's width, both across and down. A
   screen drawn whole that grows taller keeps its pins on what's above the change, and a change of pixel density keeps
   them where they were.
@@ -318,11 +337,11 @@ you ask it to, like "address the Screenwall comments".
   `npm run build` builds it; `npm run dev` runs Vite with the server behind it while working on Screenwall itself.
 - **The server:** only Node's own modules, no framework: http to serve, folder watching for changes, and Server-Sent
   Events to tell the open page to update. No database, no accounts.
-- **Reading a folder:** one function turns a pictures folder into what the page shows: pages, groups, pictures with
-  their labels and order, notes, loose pictures, the skipped count and the newest time. It is the heart of Screenwall,
-  and tests cover every rule in guide.md with small made-up folders. File types match without regard to case, so
-  `.PNG` counts.
-- **Watching:** watch the pictures folder, react only to changes in its top three levels, and wait about 300 ms after
+- **Reading a folder:** one function turns a pictures folder into what the page shows: pages and sub-pages, groups,
+  pictures with their labels and order, notes, loose pictures, the skipped count and the newest time. It is the heart
+  of Screenwall, and tests cover every rule in guide.md with small made-up folders. File types match without regard to
+  case, so `.PNG` counts.
+- **Watching:** watch the pictures folder, react only to changes in its top four levels, and wait about 300 ms after
   the last change before telling the page. Watch `.screenwall/comments/` the same way.
 - **Comments:** `src/server/comments.ts` reads and writes the comment files, and both the server and the
   `screenwall comments` command (`src/server/commentsCommand.ts`) use it, so the rules live in one place, covered by
@@ -350,11 +369,11 @@ you ask it to, like "address the Screenwall comments".
   `mac/run-screenwall.sh` inside it. The script starts the command in the background and keeps its process number in
   `~/Library/Caches/Screenwall/server.pid`, so quitting stops only that one. Every 5 seconds the app checks that it's
   still running, and quits once it isn't. `mac/draw-icon.swift` draws the icon.
-- **Settings file:** recent projects, and each project's picture size and whether its comments are off, in
-  `~/.config/screenwall/settings.json`.
+- **Settings file:** recent projects, and each project's picture size, whether its comments are off and which pages
+  are folded, in `~/.config/screenwall/settings.json`.
 - **Example project:** `examples/demo/screenwall/` holds placeholder pictures that exercise every rule: several pages,
-  groups, notes, loose pictures, a folder inside a group, a GIF and a wide Mac-window picture. Tests use it, and it's
-  what you open to try Screenwall out.
+  a page with sub-pages, groups, notes, loose pictures, a folder inside a group, a GIF and a wide Mac-window picture.
+  Tests use it, and it's what you open to try Screenwall out.
 - **Tests:** Vitest for reading folders, labels and order, and the server's safety rules. The page is checked in a
   browser against the example project.
 

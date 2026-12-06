@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
-// Every page has its own address: /<project>/<page>, plus /<group>/<picture> (or just /<picture> for a loose one)
-// while a picture is open large, plus ?comment=<id> while a comment's card is open.
+// Every page has its own address: /<project>/<page>, or /<project>/<page>/<sub-page> for a sub-page, plus
+// /<group>/<picture> (or just /<picture> for a loose one) while a picture is open large, plus ?comment=<id> while a
+// comment's card is open. Only the project's pages tell a sub-page apart from a picture: see findPlaceOfAddress.
 
 /** Where the address points. */
 export type Route = { screen: 'start' } | ProjectRoute
@@ -10,8 +11,8 @@ export type ProjectRoute = {
   screen: 'project'
   project: string
   page: string | null
-  group: string | null
-  picture: string | null
+  /** A sub-page, a group or a picture, as the project's pages tell them apart. */
+  partsAfterPage: string[]
   comment: string | null
 }
 
@@ -24,14 +25,14 @@ export function parseRoute(address: string): Route {
   const url = new URL(address, window.location.origin)
   const parts = url.pathname.split('/').filter(Boolean).map(decodePart)
   if (parts.length === 0) return { screen: 'start' }
-  const [project, page = null, ...rest] = parts
-  const picture = rest.length === 0 ? null : rest[rest.length - 1]
-  const group = rest.length >= 2 ? rest[0] : null
-  return { screen: 'project', project, page, group, picture, comment: url.searchParams.get('comment') }
+  const [project, page = null, ...partsAfterPage] = parts
+  return { screen: 'project', project, page, partsAfterPage, comment: url.searchParams.get('comment') }
 }
 
+/** The address of a project, page or picture. A sub-page's slug, like "references/opal", keeps its slash. */
 export function addressOf(...parts: string[]): string {
-  return `/${parts.map(encodeURIComponent).join('/')}`
+  const encodedParts = parts.flatMap((part) => part.split('/')).map(encodeURIComponent)
+  return `/${encodedParts.join('/')}`
 }
 
 /** The address with a comment's card open. */

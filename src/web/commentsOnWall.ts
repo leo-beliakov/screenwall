@@ -38,6 +38,12 @@ export function commentsAnywhereOnPage(comments: ShownComment[], page: Page): Sh
   return comments.filter((comment) => comment.isFound && comment.target.page === page.slug)
 }
 
+/** Every comment anywhere on a page or its sub-pages that's on the wall. */
+export function commentsOnPageAndItsSubPages(comments: ShownComment[], page: Page): ShownComment[] {
+  const pageSlugs = [page.slug, ...page.subPageSlugs]
+  return comments.filter((comment) => comment.isFound && pageSlugs.includes(comment.target.page))
+}
+
 /** The pins to show: comments that aren't done, unless comments are off. The open comment's pin always shows. */
 export function commentsWithPins(
   comments: ShownComment[],
@@ -66,10 +72,19 @@ export function labelsOfTarget(project: ProjectData, target: CommentTarget): str
   const page = project.pages.find((candidate) => candidate.slug === target.page)
   const group = target.group === null ? null : page?.groups.find((candidate) => candidate.slug === target.group)
   const picture = findPictureOfTarget(project, target)
-  const pageLabel = page?.label ?? labelFromName(target.page)
   const groupLabel = target.group === null ? null : (group?.label ?? labelFromName(target.group))
   const pictureLabel = target.picture === null ? null : (picture?.label ?? labelFromName(target.picture))
-  return [pageLabel, groupLabel, pictureLabel].filter((label) => label !== null)
+  return [...labelsOfPageAddress(project, target.page), groupLabel, pictureLabel].filter((label) => label !== null)
+}
+
+// A sub-page's address names its page first: "references/opal" is ["References", "Opal"].
+function labelsOfPageAddress(project: ProjectData, pageAddress: string): string[] {
+  const [topLevelSlug, subPageSlug] = pageAddress.split('/')
+  const topLevelPage = project.pages.find((candidate) => candidate.slug === topLevelSlug)
+  const topLevelLabel = topLevelPage?.label ?? labelFromName(topLevelSlug)
+  if (subPageSlug === undefined) return [topLevelLabel]
+  const subPage = project.pages.find((candidate) => candidate.slug === pageAddress)
+  return [topLevelLabel, subPage?.label ?? labelFromName(subPageSlug)]
 }
 
 /** The picture a comment is on as it is now, or null if the comment isn't on a picture that's on the wall. */

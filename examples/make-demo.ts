@@ -28,6 +28,9 @@ const NOTES: Record<string, string> = {
     "- B: one big button, then tap",
   ].join("\n"),
   "2_NFC_unlock/2_option_B/note.md": "The button pulses until the tag is found. See `1_big_button.gif`.",
+  "5_references/note.md":
+    "Other blocking apps, to compare with. Each app is a sub-page: a folder that holds only folders. *Store pages* is a group of this page's own.",
+  "5_references/1_app_one/note.md": "Makes you wait a few seconds before a blocked app opens.",
 };
 
 // Text files the viewer must ignore, and empty files that keep an empty folder in git.

@@ -168,23 +168,26 @@ function describeCommentForAgent(comment: StoredComment, wall: Wall): string {
   const whereItIsNow = found
     ? pathForAgent(fullPathOf(found, wall), wall)
     : `not on the wall, so it was renamed or removed. If you renamed it, move its comments.`
-  const lines = [`${commentToken(comment)}  on the ${kind} ${labelsOf(comment, found)}`, `Now:  ${whereItIsNow}`]
+  const lines = [`${commentToken(comment)}  on the ${kind} ${labelsOf(comment, found, wall)}`, `Now:  ${whereItIsNow}`]
   if (comment.copyName) lines.push(`Then: ${pathForAgent(wall.store.copyFilePath(comment.copyName), wall)}`)
   if (comment.spot) lines.push(`Spot: ${describeSpot(comment.spot, comment.sizeThen)}`)
   for (const message of comment.messages) lines.push(...describeMessage(message, comment, wall.now))
   return lines.join('\n')
 }
 
-function labelsOf(comment: StoredComment, found: FoundTarget | null): string {
+// A sub-page's labels start with its page's, like "References › Opal › Setup".
+function labelsOf(comment: StoredComment, found: FoundTarget | null, wall: Wall): string {
+  const parentPage = found ? wall.pages.find((page) => page.slug === found.page.parentSlug) : undefined
   const labels = found
-    ? [found.page.label, found.group?.label, found.picture?.label]
+    ? [parentPage?.label, found.page.label, found.group?.label, found.picture?.label]
     : partsOfTarget(comment.target).map(labelFromName)
   return labels.filter((label) => label !== undefined).join(' › ')
 }
 
 function fullPathOf({ page, group, picture }: FoundTarget, wall: Wall): string {
   if (picture) return path.join(wall.picturesFolder, ...picture.path.split('/'))
-  const pageFolder = path.join(wall.picturesFolder, page.folderName ?? '')
+  const parentPage = wall.pages.find((candidate) => candidate.slug === page.parentSlug)
+  const pageFolder = path.join(wall.picturesFolder, parentPage?.folderName ?? '', page.folderName ?? '')
   return `${group ? path.join(pageFolder, group.folderName) : pageFolder}${path.sep}`
 }
 

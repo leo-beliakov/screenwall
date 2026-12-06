@@ -11,6 +11,7 @@ import {
 import type { CommentMessage, CommentSpot, Picture, ShownComment } from './api.ts'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { findPictureOfTarget, labelsOfTarget } from './commentsOnWall.ts'
+import type { OpenCommentCount } from './commentsOnWall.ts'
 import { Note } from './Note.tsx'
 import { formatTimeAgo } from './time.ts'
 import { useNow } from './useNow.ts'
@@ -88,6 +89,20 @@ export function CommentButton({ anchorId, onClick }: { anchorId: string; onClick
       <CommentIcon />
       Comment
     </button>
+  )
+}
+
+// Hollow while every comment waits on the agent, filled once any of them is your turn.
+export function CommentCount({ openComments }: { openComments: OpenCommentCount }) {
+  const { count, isAnyYourTurn } = openComments
+  if (count === 0) return null
+  const comments = count === 1 ? '1 comment' : `${count} comments`
+  const yourTurnNote = isAnyYourTurn ? ', your turn' : ''
+  const className = isAnyYourTurn ? 'comment-count your-turn' : 'comment-count'
+  return (
+    <span className={className} title={`${comments} not resolved${yourTurnNote}`}>
+      {count}
+    </span>
   )
 }
 

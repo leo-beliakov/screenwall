@@ -223,6 +223,7 @@ describe('what does not fit', () => {
       '1_settings/1_main/old/notes.txt': '',
       '1_settings/1_main/old/.hidden.png': '',
       '1_settings/1_main/.cache/1_a.png': '',
+      '1_settings/2_other/1_a.png': '',
       '1_settings/2_other/drafts/1_a.png': '',
       '2_home/1_main/1_a.png': '',
     })
@@ -233,7 +234,7 @@ describe('what does not fit', () => {
   })
 
   it('stops counting skipped pictures after a fixed number of files and says so', async () => {
-    const tree: FolderTree = {}
+    const tree: FolderTree = { '1_p/1_g/a.png': '' }
     for (let index = 0; index < 30; index++) tree[`1_p/1_g/deep/${index}.png`] = ''
     const root = folderWith(tree)
 
@@ -255,6 +256,96 @@ describe('what does not fit', () => {
 
   it('reads an empty pictures folder as no pages', async () => {
     expect(await readTree({})).toEqual([])
+  })
+})
+
+describe('sub-pages', () => {
+  it('reads a folder that holds only folders as a sub-page, listed right after its page', async () => {
+    const pages = await readTree({
+      '1_current/1_home/1_a.png': '',
+      '9_references/note.md': 'Other apps',
+      '9_references/1_app_one/note.md': 'The first app',
+      '9_references/1_app_one/1_setup/1_welcome.png': '',
+      '9_references/1_app_one/2_blocked/1_blocked.png': '',
+      '9_references/2_app_two/1_main/1_home.png': '',
+    })
+
+    expect(pages.map((page) => [page.slug, page.label, page.parentSlug])).toEqual([
+      ['current', 'Current', null],
+      ['references', 'References', null],
+      ['references/app_one', 'App one', 'references'],
+      ['references/app_two', 'App two', 'references'],
+    ])
+    expect(pages[0].subPageSlugs).toEqual([])
+    expect(pages[1]).toMatchObject({ note: 'Other apps', groups: [], loosePictures: [], skippedPictureCount: 0 })
+    expect(pages[1].subPageSlugs).toEqual(['references/app_one', 'references/app_two'])
+    expect(pages[2].note).toBe('The first app')
+    expect(pages[2].groups.map((group) => group.label)).toEqual(['Setup', 'Blocked'])
+    expect(pages[2].groups[0].pictures[0].path).toBe('9_references/1_app_one/1_setup/1_welcome.png')
+  })
+
+  it('keeps a folder that holds pictures as a group, even with folders inside it', async () => {
+    const pages = await readTree({
+      '1_settings/1_main/1_a.png': '',
+      '1_settings/1_main/old/1_a.png': '',
+    })
+
+    expect(pages).toHaveLength(1)
+    expect(pages[0]).toMatchObject({ subPageSlugs: [], skippedPictureCount: 1 })
+    expect(pages[0].groups.map((group) => group.label)).toEqual(['Main'])
+  })
+
+  it('does not nest sub-pages: inside one, every folder is a group', async () => {
+    const pages = await readTree({ '1_page/1_sub/1_group/1_inner/1_a.png': '' })
+
+    expect(pages.map((page) => page.slug)).toEqual(['page', 'page/sub'])
+    expect(pages[1].groups).toMatchObject([{ label: 'Group', pictures: [] }])
+    expect(pages[1].skippedPictureCount).toBe(1)
+  })
+
+  it('shows a page’s own groups and loose pictures beside its sub-pages', async () => {
+    const pages = await readTree({
+      '1_page/overview.png': '',
+      '1_page/1_intro/1_a.png': '',
+      '1_page/2_sub/1_group/1_a.png': '',
+    })
+
+    expect(pages[0].groups.map((group) => group.label)).toEqual(['Intro'])
+    expect(pages[0].loosePictures.map((picture) => picture.label)).toEqual(['Overview'])
+    expect(pages[0].subPageSlugs).toEqual(['page/sub'])
+  })
+
+  it('reads a folder of empty folders as a sub-page with empty groups', async () => {
+    const pages = await readTree({ '1_page/1_sub/1_group/': '' })
+
+    expect(pages.map((page) => page.slug)).toEqual(['page', 'page/sub'])
+    expect(pages[1].groups).toMatchObject([{ label: 'Group', pictures: [] }])
+  })
+
+  it('gives sub-pages address parts no group or loose picture on their page shares', async () => {
+    const pages = await readTree({
+      '1_page/1_app/1_group/1_a.png': '',
+      '1_page/2_app/1_a.png': '',
+      '1_page/app.png': '',
+    })
+
+    expect(pages[0].subPageSlugs).toEqual(['page/app'])
+    expect(pages[0].groups.map((group) => group.slug)).toEqual(['app-2'])
+    expect(pages[0].loosePictures.map((picture) => picture.slug)).toEqual(['app-2'])
+  })
+
+  it('counts the newest picture of a page’s sub-pages as the page’s own', async () => {
+    const root = folderWith({
+      '1_page/1_group/old.png': '',
+      '1_page/2_sub/1_group/new.png': '',
+    })
+    setModifiedTime(path.join(root, '1_page/1_group/old.png'), new Date('2026-11-01T10:00:00Z'))
+    setModifiedTime(path.join(root, '1_page/2_sub/1_group/new.png'), new Date('2026-12-06T09:00:00Z'))
+
+    const pages = await readPicturesFolder(root)
+
+    expect(pages[0].newestPictureTime).toBe(Date.parse('2026-12-06T09:00:00Z'))
+    expect(pages[1].newestPictureTime).toBe(Date.parse('2026-12-06T09:00:00Z'))
   })
 })
 

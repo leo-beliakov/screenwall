@@ -6,8 +6,8 @@ description: Screenwall pictures, an app's screens drawn into the `screenwall` f
 # Screenwall
 
 The app's own code draws the pictures, and Screenwall shows them. [guide.md](guide.md), next to this file, has the
-folder rules: how pages, groups and pictures are laid out, named and ordered, and where notes go. Read it before you
-name, place or move a picture.
+folder rules: how pages, sub-pages, groups and pictures are laid out, named and ordered, and where notes go. Read it
+before you name, place or move a picture.
 
 ## Find the render command
 
