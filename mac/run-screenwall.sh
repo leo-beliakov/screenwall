@@ -1,6 +1,7 @@
 #!/bin/bash
-# What the Screenwall app does: "show" opens the start screen, starting Screenwall first unless one is running, and
-# "stop" stops the Screenwall the app started. make-app.sh fills in where Node and Screenwall are on this Mac.
+# What the Screenwall app does: "show" opens the start screen, starting Screenwall first unless one is running,
+# "is-running" succeeds while the Screenwall the app started still runs, and "stop" stops it. make-app.sh fills in
+# where Node and Screenwall are on this Mac.
 set -eu
 
 NODE='@NODE@'
@@ -12,8 +13,9 @@ TENTHS_OF_A_SECOND_TO_WAIT=100
 main() {
   case "${1:-}" in
     show) showStartScreen ;;
+    is-running) isOwnScreenwallRunning ;;
     stop) stopOwnScreenwall ;;
-    *) echo "Usage: run-screenwall.sh show|stop" >&2; exit 2 ;;
+    *) echo "Usage: run-screenwall.sh show|is-running|stop" >&2; exit 2 ;;
   esac
 }
 

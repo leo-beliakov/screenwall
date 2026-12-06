@@ -32,7 +32,9 @@ part of this spec.
   their own browser.
 - If Screenwall is already running, the command opens the project in the running one instead of starting a second
   copy.
-- It runs until you press Ctrl+C in that terminal.
+- It stops by itself a few seconds after its last tab closes, so it never runs forgotten, on old code. A reload or a
+  tab in the background keeps it running. If no tab opens it within 2 minutes, as after `--no-open`, it stops too.
+  Ctrl+C in that terminal stops it at once.
 
 ### The Mac app
 
@@ -40,7 +42,9 @@ part of this spec.
   Launchpad or the Dock. It's an AppleScript app that runs the command, not a native app.
 - Opening it does what `screenwall` does: starts Screenwall, or finds the one running, and opens a browser tab with the
   start screen, where you pick a project. Clicking it in the Dock while it runs opens the start screen again.
-- Quitting it stops the Screenwall it started. One started from a terminal keeps running.
+- Quitting it stops the Screenwall it started, and it quits by itself once that Screenwall stops, so it shows in the
+  Dock only while its Screenwall runs. With one it didn't start, say from a terminal, it opens the start screen and
+  quits, leaving that one running.
 - If Screenwall can't start, the app shows why. What the command prints goes to `~/Library/Logs/Screenwall.log`.
 - The app keeps the paths of this repo and of Node from when it was made, so moving either means making it again.
 
@@ -322,12 +326,19 @@ you ask it to, like "address the Screenwall comments".
   folder by mistake stays fast. Comments are written only into `.screenwall`, and taken only from Screenwall's own
   page, by the same checks as every other change. Copies of pictures are handed out only from
   `.screenwall/comments/pictures/`, by names made of their content's hash.
+- **Stopping:** the page checks in every 30 seconds, also from a background tab, and says goodbye on `pagehide`, sent
+  with `keepalive` so it outlives the page. The command's Screenwall stops 5 seconds after the last goodbye, time
+  enough for a reloaded page to check in again. A tab quiet for 2 minutes counts as closed, since a browser may slow a
+  background tab to once a minute, put it to sleep, or close it without a goodbye. A new Screenwall waits 2 minutes
+  for its first tab, and the command restarts that wait when it reuses a running one. The waits stand still while the
+  Mac sleeps. `npm run dev` never stops by itself. The rules are in `src/server/openTabs.ts`, covered by tests.
 - **Port:** 4100. If another Screenwall is already there, reuse it; if something else is, take the next free port.
 - **Installing:** `package.json` lists `bin/screenwall.ts` as the `screenwall` command; `npm link` in this repo makes
   it work in any folder.
 - **Mac app:** `mac/make-app.sh` compiles `mac/Screenwall.applescript` into an app that stays open, with
   `mac/run-screenwall.sh` inside it. The script starts the command in the background and keeps its process number in
-  `~/Library/Caches/Screenwall/server.pid`, so quitting stops only that one. `mac/draw-icon.swift` draws the icon.
+  `~/Library/Caches/Screenwall/server.pid`, so quitting stops only that one. Every 5 seconds the app checks that it's
+  still running, and quits once it isn't. `mac/draw-icon.swift` draws the icon.
 - **Settings file:** recent projects, and each project's picture size and whether its pins are hidden, in
   `~/.config/screenwall/settings.json`.
 - **Example project:** `examples/demo/screenwall/` holds placeholder pictures that exercise every rule: several pages,

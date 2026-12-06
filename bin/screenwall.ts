@@ -4,10 +4,11 @@ import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { runCommentsCommand } from '../src/server/commentsCommand.ts'
 import { defaultScreenwallOptions, LOOPBACK_ADDRESS, startScreenwallServer } from '../src/server/server.ts'
-import type { RunningScreenwall } from '../src/server/server.ts'
+import type { RunningScreenwall, ScreenwallOptions } from '../src/server/server.ts'
 
-// The `screenwall` command: starts Screenwall, or opens the project in the one that's already running.
-// `screenwall comments` is how agents read and answer the comments left in Screenwall.
+// The `screenwall` command: starts Screenwall, or opens the project in the one that's already running. A Screenwall
+// it starts stops by itself once no tab has it open. `screenwall comments` is how agents read and answer the comments
+// left in Screenwall.
 
 type CommandOptions = { folder: string | null; openBrowser: boolean; showHelp: boolean }
 type FoundScreenwall = { port: number; ours: RunningScreenwall | null }
@@ -24,7 +25,8 @@ const USAGE = `Shows an app's screens side by side in your browser.
   --no-open               don't open a browser tab, just print the address
   screenwall comments     list the comments waiting on an agent; "screenwall comments --help" says more
 
-Stop it with Ctrl+C. The folder rules are in ${path.join(SCREENWALL_FOLDER, 'docs', 'guide.md')}.`
+It stops by itself once no tab has it open, or with Ctrl+C.
+The folder rules are in ${path.join(SCREENWALL_FOLDER, 'docs', 'guide.md')}.`
 
 await main()
 
@@ -39,9 +41,11 @@ async function main(): Promise<void> {
   const address = await openFolderInScreenwall(screenwall, folder)
   if (screenwall.ours) {
     console.log(`Screenwall is running at ${address}`)
-    console.log('Press Ctrl+C to stop.')
+    console.log('It stops by itself a few seconds after its last tab closes, or in 2 minutes if no tab opens it.')
+    console.log('Ctrl+C stops it now.')
     stopOnCtrlC(screenwall.ours)
   } else {
+    await tellRunningScreenwallATabIsOnItsWay(screenwall.port)
     console.log(`Screenwall is already running at ${address}`)
   }
   if (options.openBrowser) openInBrowser(address)
@@ -79,7 +83,7 @@ async function findOrStartScreenwall(): Promise<FoundScreenwall> {
   for (let port = FIRST_PORT; port < FIRST_PORT + PORTS_TO_TRY; port++) {
     if (await isScreenwallRunningAt(port)) return { port, ours: null }
     exitIfPageIsNotBuilt()
-    const started = await startScreenwallServer(defaultScreenwallOptions(), port).catch(ignorePortInUse)
+    const started = await startScreenwallServer(optionsThatStopWithTheLastTab(), port).catch(ignorePortInUse)
     if (started) return { port, ours: started }
     const anotherScreenwallJustStarted = await isScreenwallRunningAt(port)
     if (anotherScreenwallJustStarted) return { port, ours: null }
@@ -97,6 +101,22 @@ async function isScreenwallRunningAt(port: number): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+// So it never runs forgotten, on old code, for days.
+function optionsThatStopWithTheLastTab(): ScreenwallOptions {
+  return { ...defaultScreenwallOptions(), onNoTabOpen: stopAsNoTabIsOpen }
+}
+
+function stopAsNoTabIsOpen(): never {
+  console.log('Screenwall stopped, since no tab had it open. Run screenwall again to start it.')
+  process.exit(0)
+}
+
+// Its last tab may have just closed, so it's told to wait for the one the command opens now, or an agent opens soon.
+// An older Screenwall that doesn't know about tabs answers "not found", which is fine.
+async function tellRunningScreenwallATabIsOnItsWay(port: number): Promise<void> {
+  await fetch(`http://${LOOPBACK_ADDRESS}:${port}/_screenwall/api/tabs`, { method: 'POST' }).catch(() => {})
 }
 
 function exitIfPageIsNotBuilt(): void {

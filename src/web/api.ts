@@ -92,6 +92,16 @@ export function commentCopyAddress(projectSlug: string, copyName: string): strin
   return `/_screenwall/copies/${encodeURIComponent(projectSlug)}/${encodeURIComponent(copyName)}`
 }
 
+/** Tells Screenwall this tab still has it open, so it keeps running. */
+export function tellScreenwallTabIsOpen(tabId: string): Promise<void> {
+  return requestJson(`${API}/tabs/${encodeURIComponent(tabId)}`, { method: 'PUT' })
+}
+
+/** Tells Screenwall this tab is closing. Kept alive past the page, which is going away as it's sent. */
+export function tellScreenwallTabClosed(tabId: string): Promise<void> {
+  return requestJson(`${API}/tabs/${encodeURIComponent(tabId)}`, { method: 'DELETE', keepalive: true })
+}
+
 export function projectChangesAddress(slug: string): string {
   return `${API}/projects/${encodeURIComponent(slug)}/events`
 }

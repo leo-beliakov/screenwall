@@ -104,7 +104,8 @@ screenwall .
 ```
 
 An open Screenwall page updates by itself within a second or two of pictures changing. Agents can run
-`screenwall . --no-open` and open the address it prints in their own browser.
+`screenwall . --no-open` and open the address it prints in their own browser. Screenwall stops by itself a few
+seconds after its last tab closes, or after 2 minutes if no tab opens it, so run the command again to look later.
 
 ## Comments
 

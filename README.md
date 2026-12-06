@@ -22,11 +22,12 @@ npm link
 
 `npm link` makes the `screenwall` command work in any folder. Then, from an app's repo, run `screenwall .`, or try
 the example with `screenwall examples/demo`. Add `--no-open` to print the address instead of opening a browser tab.
-Stop it with Ctrl+C.
+It stops by itself a few seconds after you close its last tab, or with Ctrl+C.
 
 On the Mac it can also be opened like any app. After the steps above, `npm run mac-app` puts a Screenwall app in
 `~/Applications` (it needs Xcode for the icon). Open it from Spotlight or the Dock to get the start screen, where you
-pick any project; quit it to stop Screenwall. Run `npm run mac-app` again after moving this folder or Node.
+pick any project. Closing the last Screenwall tab stops Screenwall and the app quits with it; quitting the app stops
+it too. Run `npm run mac-app` again after moving this folder or Node.
 
 For Claude Code, `npm run skill` adds the Screenwall skill to `~/.claude/skills`, as a link to `skills/screenwall`
 here. Claude in any repo on this Mac then knows how to make the pictures, look at them and point at them, without

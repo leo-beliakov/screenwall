@@ -1,6 +1,7 @@
 -- The Screenwall app for the Mac. Opening it starts Screenwall, unless one is already running, and shows the start
--- screen in the browser; quitting it stops the Screenwall it started. The work is done by run-screenwall.sh, which
--- make-app.sh puts inside the app.
+-- screen in the browser; quitting it stops the Screenwall it started. That Screenwall stops by itself once no tab has
+-- it open, and the app quits with it, so the Dock shows the app only while its Screenwall runs. The work is done by
+-- run-screenwall.sh, which make-app.sh puts inside the app.
 
 on run
 	showStartScreen()
@@ -10,6 +11,17 @@ end run
 on reopen
 	showStartScreen()
 end reopen
+
+-- Every few seconds the app checks that its Screenwall still runs. With one it didn't start, say one started from a
+-- terminal, it has nothing to watch, so it quits right after showing the start screen.
+on idle
+	try
+		runHelper("is-running")
+	on error
+		quit
+	end try
+	return 5
+end idle
 
 on quit
 	try

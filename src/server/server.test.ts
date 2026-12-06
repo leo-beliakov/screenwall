@@ -337,6 +337,54 @@ describe('comments', () => {
   })
 })
 
+describe('stopping once no tab is open', () => {
+  const TAB_ID = 'k3x9m2p7q1w8'
+
+  function sendTabRequest(port: number, method: string, tabId?: string, origin?: string): Promise<Response> {
+    const tabPart = tabId === undefined ? '' : `/${encodeURIComponent(tabId)}`
+    const headers: Record<string, string> = origin ? { Origin: origin } : {}
+    return fetch(`http://127.0.0.1:${port}/_screenwall/api/tabs${tabPart}`, { method, headers })
+  }
+
+  it('takes check-ins and goodbyes from its own page, and refuses them from another site’s page', async () => {
+    const ownPage = `http://localhost:${running.port}`
+    const checkIn = await sendTabRequest(running.port, 'PUT', TAB_ID, ownPage)
+    const goodbye = await sendTabRequest(running.port, 'DELETE', TAB_ID, ownPage)
+    const tabOnItsWay = await sendTabRequest(running.port, 'POST')
+    const fromAnotherSite = await sendTabRequest(running.port, 'PUT', TAB_ID, 'https://evil.example')
+    const madeUpId = await sendTabRequest(running.port, 'PUT', 'Not a tab', ownPage)
+
+    expect([checkIn.status, goodbye.status, tabOnItsWay.status]).toEqual([204, 204, 204])
+    expect(fromAnotherSite.status).toBe(403)
+    expect(madeUpId.status).toBe(400)
+  })
+
+  it('stops a few moments after its last tab closes, when it was started to', async () => {
+    let markStopped = () => {}
+    const stopped = new Promise<void>((resolve) => (markStopped = resolve))
+    const tabWaits = { afterLastTabClosedMs: 100, quietTabMs: 10_000, firstTabMs: 10_000 }
+    const options = {
+      settingsFile: path.join(workFolder, 'settings-for-stopping.json'),
+      pageFolder: path.join(workFolder, 'page'),
+      guideFile: path.join(workFolder, 'guide.md'),
+      onNoTabOpen: () => markStopped(),
+      tabWaits,
+    }
+    const stopping = await startScreenwallServer(options, 0)
+
+    try {
+      await sendTabRequest(stopping.port, 'PUT', TAB_ID)
+      const closedAt = Date.now()
+      await sendTabRequest(stopping.port, 'DELETE', TAB_ID)
+      await stopped
+
+      expect(Date.now() - closedAt).toBeGreaterThanOrEqual(90)
+    } finally {
+      stopping.close()
+    }
+  })
+})
+
 async function readUntil(reader: ReadableStreamDefaultReader<Uint8Array>, text: string, timeoutMs: number): Promise<boolean> {
   const decoder = new TextDecoder()
   const deadline = Date.now() + timeoutMs

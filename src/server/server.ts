@@ -16,6 +16,8 @@ import {
   prepareCommentsForPage,
 } from './comments.ts'
 import type { CommentStore, ShownComment, StoredComment } from './comments.ts'
+import { watchOpenTabs } from './openTabs.ts'
+import type { TabWaits } from './openTabs.ts'
 import { pickFolderWithMacPicker } from './pickFolder.ts'
 import {
   appFolderFor,
@@ -34,6 +36,7 @@ import type { FolderWatcher } from './watch.ts'
 
 // Screenwall's server, built on Node's own modules only. It hands out the page, project data, and pictures and notes
 // from opened pictures folders, keeps the comments you write, and tells open pages when pictures or comments change.
+// Started by the command, it stops by itself once no tab has it open.
 
 /** What the start screen shows. */
 export type StartScreenData = { recentProjects: RecentProjectSummary[]; canPickFolder: boolean }
@@ -64,7 +67,14 @@ export type ProjectData = {
 }
 
 /** Where Screenwall keeps its settings, its built page (null in development) and the folder guide. */
-export type ScreenwallOptions = { settingsFile: string; pageFolder: string | null; guideFile: string }
+export type ScreenwallOptions = {
+  settingsFile: string
+  pageFolder: string | null
+  guideFile: string
+  /** Called once no tab has had Screenwall open for a little while. Without it, Screenwall runs until it's closed. */
+  onNoTabOpen?: () => void
+  tabWaits?: TabWaits
+}
 
 /** Answers requests. `next` passes on anything that isn't Screenwall's, as in development with Vite. */
 export type Screenwall = {
@@ -92,6 +102,7 @@ const FILES_PREFIX = '/_screenwall/files/'
 const COPIES_PREFIX = '/_screenwall/copies/'
 const ASSETS_PREFIX = '/_screenwall/assets/'
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
+const TAB_ID_PATTERN = /^[a-z0-9-]{8,64}$/
 const BODY_SIZE_LIMIT = 64 * 1024
 const HEARTBEAT_MS = 25_000
 const STOP_WATCHING_DELAY_MS = 10_000
@@ -143,6 +154,7 @@ export async function startScreenwallServer(options: ScreenwallOptions, port: nu
 export function createScreenwall(options: ScreenwallOptions): Screenwall {
   const settings = createSettingsStore(options.settingsFile)
   const liveProjects = new Map<string, LiveProject>()
+  const openTabs = options.onNoTabOpen ? watchOpenTabs(options.onNoTabOpen, options.tabWaits) : null
   let openFolderPicker: Promise<string | null> | null = null
 
   return {
@@ -150,7 +162,10 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       routeRequest(request, response, next).catch((error) => answerWithError(request, response, error))
     },
     openFolder,
-    close: stopAllLiveProjects,
+    close() {
+      stopAllLiveProjects()
+      openTabs?.stopWatching()
+    },
   }
 
   async function routeRequest(request: IncomingMessage, response: ServerResponse, next?: () => void): Promise<void> {
@@ -175,12 +190,26 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     if (route === 'start' && method === 'GET') return sendJson(response, await readStartScreenData())
     if (route === 'open' && method === 'POST') return sendJson(response, await openFolderFromRequest(request))
     if (route === 'pick-folder' && method === 'POST') return sendJson(response, await pickAndOpenFolder())
+    if (route === 'tabs' && action === undefined) return answerTabRequest(response, slug, method)
     if (route === 'recent' && slug && method === 'DELETE') {
       settings.removeProject(slug)
       return sendNoContent(response)
     }
     if (route === 'projects' && slug) return answerProjectRequest(request, response, slug, [action, ...rest], method)
     throw new RequestError(404, 'Not found.')
+  }
+
+  // POST tabs          a tab is on its way: the command sends this as it opens one
+  // PUT tabs/<id>      this tab is open: each tab sends this every half minute, also from the background
+  // DELETE tabs/<id>   this tab is closing
+  function answerTabRequest(response: ServerResponse, tabId: string | null | undefined, method: string): void {
+    if (tabId === undefined && method === 'POST') openTabs?.expectTab()
+    else if (tabId === undefined) throw new RequestError(404, 'Not found.')
+    else if (tabId === null || !TAB_ID_PATTERN.test(tabId)) throw new RequestError(400, 'That isn’t a tab’s id.')
+    else if (method === 'PUT') openTabs?.tabCheckedIn(tabId)
+    else if (method === 'DELETE') openTabs?.tabClosed(tabId)
+    else throw new RequestError(404, 'Not found.')
+    sendNoContent(response)
   }
 
   async function answerProjectRequest(
