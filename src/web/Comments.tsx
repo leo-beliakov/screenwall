@@ -267,9 +267,12 @@ function MessageView(props: { comment: ShownComment; message: CommentMessage; no
 
   return (
     <li className={`comment-message from-${message.from}`}>
-      <p className="comment-message-heading">
-        <strong>{author}</strong> {notes.filter((note) => note !== null).join(' · ')}
-      </p>
+      <div className="comment-message-top">
+        <p className="comment-message-heading">
+          <strong>{author}</strong> {notes.filter((note) => note !== null).join(' · ')}
+        </p>
+        {canChange && !isEditing && <MessageActions onEdit={() => setIsEditing(true)} onDelete={deleteMessage} />}
+      </div>
       {isEditing ? (
         <MessageBox
           autoFocus
@@ -281,18 +284,22 @@ function MessageView(props: { comment: ShownComment; message: CommentMessage; no
       ) : (
         <Note text={message.text} className="note comment-text" />
       )}
-      {canChange && !isEditing && (
-        <p className="comment-message-actions">
-          <button type="button" className="text-button" onClick={() => setIsEditing(true)}>
-            Edit
-          </button>
-          <button type="button" className="text-button" onClick={deleteMessage}>
-            Delete
-          </button>
-        </p>
-      )}
       {problem && <p className="message-box-problem">{problem}</p>}
     </li>
+  )
+}
+
+// Small icons that show while the pointer is on the message, so a short message stays short.
+function MessageActions(props: { onEdit: () => void; onDelete: () => void }) {
+  return (
+    <span className="message-actions">
+      <button type="button" className="message-action" title="Edit" aria-label="Edit" onClick={props.onEdit}>
+        <PencilIcon />
+      </button>
+      <button type="button" className="message-action" title="Delete" aria-label="Delete" onClick={props.onDelete}>
+        <TrashIcon />
+      </button>
+    </span>
   )
 }
 
@@ -607,6 +614,35 @@ function DotsIcon() {
       <circle cx="2.5" cy="6" r="1.3" fill="currentColor" />
       <circle cx="6" cy="6" r="1.3" fill="currentColor" />
       <circle cx="9.5" cy="6" r="1.3" fill="currentColor" />
+    </svg>
+  )
+}
+
+function PencilIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M10.6 2.9l2.5 2.5-7.4 7.4-3.2.7.7-3.2z M9.1 4.4l2.5 2.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M2.8 4.6h10.4 M6.2 4.6V3h3.6v1.6 M4.3 4.6l.7 8.6h6l.7-8.6 M6.8 7v4 M9.2 7v4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }

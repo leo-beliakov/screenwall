@@ -233,6 +233,8 @@ you ask it to, like "address the Screenwall comments".
   group's or page's name.
 - A comment opens as a card next to its pin, on whichever side has room.
 - Messages show markdown, like notes, and are signed "You" or "Agent".
+- A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
+  while the pointer is on it, so a short message stays short.
 - One toggle in the sidebar, and a button in the large view, hide all pins. Screenwall remembers it for each project.
 - Each page in the sidebar shows how many of its comments aren't done, in a filled badge when any of them is your turn.
 - A Comments entry at the bottom of the sidebar opens a page with every comment in the project: your turn, waiting on

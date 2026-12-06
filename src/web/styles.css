@@ -1053,8 +1053,18 @@ a.recent-link:hover {
   border-radius: 8px;
 }
 
+/* Who wrote the message and when, with Edit and Delete on the right while it can still change. */
+.comment-message-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+  margin-bottom: 2px;
+}
+
 .comment-message-heading {
-  margin: 0 0 2px;
+  margin: 0;
   font-size: 12px;
   color: var(--text-quiet);
 }
@@ -1068,25 +1078,43 @@ a.recent-link:hover {
   overflow-wrap: anywhere;
 }
 
-.comment-message-actions {
+/* Edit and Delete show while the pointer is on the message or one of them has focus; with no pointer, always. */
+.message-actions {
+  flex: none;
   display: flex;
-  gap: 12px;
-  margin: 4px 0 0;
+  gap: 2px;
+  margin: -5px -6px -5px 0;
+  opacity: 0;
+  transition: opacity 0.12s;
 }
 
-.text-button {
-  font: inherit;
-  font-size: 12px;
-  color: var(--text-quiet);
+.comment-message:hover .message-actions,
+.message-actions:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .message-actions {
+    opacity: 1;
+  }
+}
+
+.message-action {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-faded);
   background: none;
   border: none;
-  padding: 0;
+  border-radius: 6px;
   cursor: pointer;
 }
 
-.text-button:hover {
+.message-action:hover {
   color: var(--text);
-  text-decoration: underline;
+  background: var(--box);
 }
 
 /* The box grows with what's typed, up to a point. */
