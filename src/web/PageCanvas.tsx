@@ -81,7 +81,7 @@ export function PageCanvas(props: {
   }
 
   return (
-    <main className="canvas" ref={canvasRef}>
+    <main className="canvas" ref={canvasRef} data-card-open={openCardComment ? '' : undefined}>
       <div className="canvas-content">
         <header className="page-header">
           {parent && (

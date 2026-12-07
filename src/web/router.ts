@@ -56,7 +56,7 @@ export function useLocationAddress(): string {
 }
 
 /** A left click without modifier keys stays in this tab; any other click lets the browser open a new tab. */
-export function isPlainLeftClick(event: React.MouseEvent): boolean {
+export function isPlainLeftClick(event: MouseEvent | React.MouseEvent): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 }
 

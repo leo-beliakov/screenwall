@@ -13,6 +13,7 @@ import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { findPictureOfTarget, labelsOfTarget } from './commentsOnWall.ts'
 import type { OpenCommentCount } from './commentsOnWall.ts'
 import { Note } from './Note.tsx'
+import { isPlainLeftClick } from './router.ts'
 import { formatTimeAgo } from './time.ts'
 import { useNow } from './useNow.ts'
 
@@ -119,16 +120,17 @@ export function CommentCount({ openComments }: { openComments: OpenCommentCount 
 
 // Filled is your turn: a check for ready for review, a question mark for an answer. Hollow waits on the agent, with
 // three dots once an agent has read it. Inside a picture's link it's a span, as a link can't hold a button, and a click
-// on it opens the card on the page rather than the picture large.
+// on it opens the card on the page rather than the picture large. A click on the open comment's pin closes its card.
 function CommentPin(props: { comment: ShownComment; isInsideLink?: boolean; style?: CSSProperties }) {
   const { comment, isInsideLink = false, style } = props
-  const { openCommentId, openCommentHere } = useCommentsOnScreen()
+  const { openCommentId, openCommentHere, closeComment } = useCommentsOnScreen()
   const isOpen = openCommentId === comment.id
   const label = describePin(comment)
-  const openThisComment = (event: React.MouseEvent) => {
+  const openOrCloseThisComment = (event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    openCommentHere(comment.id)
+    if (isOpen) closeComment()
+    else openCommentHere(comment.id)
   }
   const pinProps = {
     className: `comment-pin ${pinLookOf(comment)}`,
@@ -136,7 +138,7 @@ function CommentPin(props: { comment: ShownComment; isInsideLink?: boolean; styl
     'data-open': isOpen ? '' : undefined,
     title: label,
     style,
-    onClick: openThisComment,
+    onClick: openOrCloseThisComment,
   }
 
   if (isInsideLink) {
@@ -700,7 +702,8 @@ function isSamePosition(a: CardPosition | null, b: CardPosition): boolean {
 }
 
 // A click on a pin opens that pin's card instead, a click in the comments panel or on the Comments button leaves it
-// open, and Esc in a text box is the text box's own.
+// open, and Esc in a text box is the text box's own. A click on a picture only closes the card, so closing a card
+// never opens a picture large as well; the next click does.
 function useDismissal(cardRef: RefObject<HTMLElement | null>, onDismiss: (() => void) | undefined): void {
   const latestOnDismiss = useRef(onDismiss)
   latestOnDismiss.current = onDismiss
@@ -710,7 +713,11 @@ function useDismissal(cardRef: RefObject<HTMLElement | null>, onDismiss: (() => 
       const isInsideCard = cardRef.current?.contains(target) ?? false
       const isOnPin = target.closest('.comment-pin') !== null
       const isOnCommentsControls = target.closest('[data-keeps-comment-open]') !== null
-      if (!isInsideCard && !isOnPin && !isOnCommentsControls) latestOnDismiss.current?.()
+      const dismiss = latestOnDismiss.current
+      if (isInsideCard || isOnPin || isOnCommentsControls || !dismiss) return
+      const wouldOpenPicture = isPlainLeftClick(event) && target.closest('a.picture') !== null
+      if (wouldOpenPicture) swallowClickEndingThisPress()
+      dismiss()
     }
     const answerKey = (event: KeyboardEvent) => {
       const isEscape = event.key === 'Escape' && !event.defaultPrevented
@@ -723,6 +730,19 @@ function useDismissal(cardRef: RefObject<HTMLElement | null>, onDismiss: (() => 
       document.removeEventListener('keydown', answerKey)
     }
   }, [cardRef])
+}
+
+// The click that ends this press does nothing. A press that ends in a drag brings no click, so once the press is over
+// the next click is left alone.
+function swallowClickEndingThisPress(): void {
+  const swallowClick = (event: MouseEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const stopSwallowingSoon = () => setTimeout(() => document.removeEventListener('click', swallowClick, true))
+  document.addEventListener('click', swallowClick, { capture: true, once: true })
+  document.addEventListener('pointerup', stopSwallowingSoon, { capture: true, once: true })
+  document.addEventListener('pointercancel', stopSwallowingSoon, { capture: true, once: true })
 }
 
 /** True when a key went to a text field, where it's typing rather than a shortcut. */

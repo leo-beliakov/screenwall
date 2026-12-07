@@ -262,8 +262,11 @@ you ask it to, like "address the Screenwall comments".
   a picture's tile opens on the page, without opening the picture large. The card shows once the page has scrolled to
   the pin, and stays on its side while there's room there, so a pin near the panel doesn't make it jump from side to
   side.
-- A card has no Close button: Esc or a click anywhere else closes it, and its corner holds the trash instead. Send is
-  a paper plane inside the box, which starts one line high and is grey until there's something to send.
+- A card has no Close button: Esc, a click anywhere else or a click on its pin closes it, and its corner holds the
+  trash instead. Send is a paper plane inside the box, which starts one line high and is grey until there's something
+  to send.
+- While a card is open on the page, the other pictures fade, and a click on a picture only closes the card rather than
+  opening the picture large as well. The next click opens it.
 - Messages show markdown, like notes, and are signed "You" or "Agent".
 - A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
   while the pointer is on it, so a short message stays short.

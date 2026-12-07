@@ -569,11 +569,22 @@ a.recent-link:hover {
   text-decoration: none;
   cursor: zoom-in;
   scroll-margin: 16px 24px;
+  transition: opacity 0.15s ease-out;
 }
 
 /* A sub-page's first pictures open the sub-page, not the picture. */
 .picture.first-picture {
   cursor: pointer;
+}
+
+/* While a comment's card is open on the page, the other pictures fade and none looks clickable, as a click on one
+   only closes the card. */
+.canvas[data-card-open] .picture {
+  cursor: default;
+}
+
+.canvas[data-card-open] .picture:not(:has(.comment-pin[data-open])) {
+  opacity: 0.3;
 }
 
 /* The label is never wider than its picture: long ones are cut short with "…" and shown whole on hover. */
