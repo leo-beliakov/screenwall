@@ -5,7 +5,6 @@ import type { CommentSpot, Group, Page, Picture, ProjectData } from './api.ts'
 import {
   CommentCard,
   CommentIcon,
-  CommentsSwitch,
   FloatingCard,
   isTypingIn,
   NewCommentCard,
@@ -14,6 +13,7 @@ import {
 } from './Comments.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { commentsOnPicture, commentsWithPins } from './commentsOnWall.ts'
+import { CommentsToggle } from './CommentsPanel.tsx'
 import { useCopyButton } from './copyText.ts'
 import { playClosing, playOpening, playStep } from './largeViewMotion.ts'
 import { keepWithinLimits, openingScale, zoomLimits } from './largeViewSize.ts'
@@ -77,10 +77,11 @@ export function LargeView(props: {
   const pictureRef = useRef<HTMLDivElement>(null)
   const isClosing = useRef(false)
   const [copied, copy] = useCopyButton()
-  const { openCommentId, commentsHidden, closeComment } = useCommentsOnScreen()
+  const commentsOnScreen = useCommentsOnScreen()
+  const { openCommentId, closeComment } = commentsOnScreen
   const newComment = useNewPictureComment(project, page, shown)
   const commentsHere = shown ? commentsOnPicture(project.comments, page, shown.group, shown.picture) : []
-  const pinnedComments = commentsWithPins(commentsHere, commentsHidden, openCommentId)
+  const pinnedComments = commentsWithPins(commentsHere, commentsOnScreen)
   const openCardComment = commentsHere.find((comment) => comment.id === openCommentId) ?? null
 
   const growPictureOutOfTile = () => {
@@ -212,7 +213,7 @@ function largePinSelector(commentId: string): string {
 }
 
 // While a pin is being placed, the header says what to do and offers Cancel instead of Comment. With comments off,
-// there's no Comment button, just the switch that turns them on.
+// there's no Comment button, just the Comments button that turns them on.
 function CommentButtons({ newComment }: { newComment: NewPictureComment }) {
   const { commentsHidden } = useCommentsOnScreen()
   if (newComment.isPlacingPin) {
@@ -233,7 +234,7 @@ function CommentButtons({ newComment }: { newComment: NewPictureComment }) {
           Comment
         </button>
       )}
-      <CommentsSwitch className="large-button" />
+      <CommentsToggle className="large-button" />
     </>
   )
 }

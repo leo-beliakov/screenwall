@@ -101,7 +101,8 @@ iPhone in another), and an agent can open exactly the page it just made.
 
 - On the left: the project's name, which opens the project menu, and the list of pages below it, the open one
   highlighted, Unsorted last. A page's sub-pages are listed under it. With only one page, the list is hidden.
-- The rest of the window is a canvas that scrolls down.
+- The rest of the window is a canvas that scrolls down, with the page's comments in a panel on its right while
+  comments show.
 - At the top of the canvas: the page's name, "Made 5 minutes ago" under it, then the page's note if it has one.
 - Then the groups, top to bottom in order. Each group is one row of pictures, and all rows start at the same left
   edge, so they line up.
@@ -226,8 +227,10 @@ you ask it to, like "address the Screenwall comments".
   and now side by side.
 - A pin marks a spot, not an element on the screen. When a redraw moves things, the pin stays where it was put, and the
   copy shows what it was on.
-- If a comment's picture, group or page is gone, the comment waits in the Not found list until you resolve it, and
-  finds its picture again by itself if the picture comes back. A render that fails halfway can't wipe out comments.
+- If a comment's picture or group is gone, its page's panel lists it under Not on the wall any more until you resolve
+  it, and if its page is gone, every page's panel does. It opens right there in the panel, as there's no pin to open it
+  beside. It finds its picture again by itself if the picture comes back. A render that fails halfway can't wipe out
+  comments.
 
 ### Whose turn it is
 
@@ -236,9 +239,11 @@ you ask it to, like "address the Screenwall comments".
 - The agent marks a comment Ready for review once it has drawn the picture again and seen the fix. Otherwise it answers
   with a question, or with why it can't.
 - Only you resolve a comment, with Resolve at the top of its card, away from the box you reply in, so it isn't taken
-  for a way to close the card. A resolved comment leaves the page and waits in the Resolved list, and for a few seconds
-  a note at the bottom of the window offers Undo. Replying to a resolved comment, or its Reopen button, opens it again.
-  Clear empties the Resolved list, deleting those comments and the copies no other comment uses, after asking once.
+  for a way to close the card. A resolved comment's pin leaves the page, and for a few seconds a note at the bottom of
+  the window offers Undo. Replying to a resolved comment, or its Reopen button, opens it again.
+- Show resolved, at the bottom of the panel, lists the page's resolved comments and shows their pins in grey. Clear,
+  next to them, deletes every resolved comment in the project, on every page, with the copies no other comment uses,
+  after asking once.
 - While a comment waits on the agent, it shows when an agent last read it, like "Agent read this 4 minutes ago".
   Nothing is locked: if you add, change or finish something in a comment after an agent read it, the agent's answer is
   refused and it's shown what changed. That also stops a second agent from answering a comment another one answered.
@@ -254,24 +259,30 @@ you ask it to, like "address the Screenwall comments".
 - A picture's pins sit at their spots, both on the page and in the large view. Group and page comments sit next to the
   group's or page's name.
 - Clicking a pin opens its comment as a card next to it, on whichever side has room, right where the pin is: a pin on
-  a picture's tile opens on the page, without opening the picture large.
+  a picture's tile opens on the page, without opening the picture large. The card shows once the page has scrolled to
+  the pin, and stays on its side while there's room there, so a pin near the panel doesn't make it jump from side to
+  side.
 - A card has no Close button: Esc or a click anywhere else closes it, and its corner holds the trash instead. Send is
   a paper plane inside the box, which starts one line high and is grey until there's something to send.
 - Messages show markdown, like notes, and are signed "You" or "Agent".
 - A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
   while the pointer is on it, so a short message stays short.
-- A Show comments switch, in the sidebar and at the top of the large view, turns comments off: no pins and no Comment
-  buttons, just the screens. Screenwall remembers it for each project.
+- The Comments button in the window's top right corner, also at the top of the large view, shows and hides comments.
+  Hidden, there are no pins, no Comment buttons and no panel, just the screens. Screenwall remembers it for each
+  project. The button shows how many of the page's comments aren't resolved.
+- While comments show, the panel lists the open page's comments: your turn first, then waiting on the agent, then
+  those not on the wall any more, each in the order they sit on the page. It stays open from page to page. Picking a
+  comment opens its card at its pin and brings the pin to the middle of the screen with a short pulse; picking it again
+  closes it. J and K open the next and the previous comment. With none open on the page, the panel names the other
+  pages that have some.
 - Each page in the sidebar shows how many of its comments aren't resolved, in a filled badge when any of them is your
   turn.
-- A Comments entry at the bottom of the sidebar opens a page with every comment in the project: your turn, waiting on
-  the agent, Not found, and Resolved. The entry shows how many comments aren't resolved in the whole project. The
-  Comments page also shows comments while they're off.
 - Each comment has its own address: its picture's or page's address plus `?comment=` and its id, like
   `…/current/settings/password_set?comment=k3x9m2`. A picture's comment opened on the page has the page's address
-  plus `?comment=`. The Comments page is `…/comments`, made unique the way Unsorted's
-  address is.
-- A comment file Screenwall can't read shows on the Comments page as unreadable, rather than disappearing.
+  plus `?comment=`. The old Comments page's address, `…/comments`, opens the comment it names where it is, or the
+  first page.
+- A comment file Screenwall can't read shows at the bottom of every page's panel as unreadable, rather than
+  disappearing.
 
 ### Where comments are kept
 

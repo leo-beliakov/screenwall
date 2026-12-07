@@ -2,10 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, loadProject, projectChangesAddress, recordProjectOpened, saveFoldedPage } from './api.ts'
 import type { Page, ProjectData, ShownComment } from './api.ts'
-import { CommentCount, CommentIcon, CommentsSwitch, ResolvedNote } from './Comments.tsx'
+import { CommentCount, ResolvedNote } from './Comments.tsx'
 import { CommentsContext, useCommentsOnScreenState } from './commentsOnScreen.ts'
-import { commentsAnywhereOnPage, commentsOnPageAndItsSubPages, countOpenComments } from './commentsOnWall.ts'
-import { CommentsPage } from './CommentsPage.tsx'
+import {
+  addressOfComment,
+  commentsAnywhereOnPage,
+  commentsOnPageAndItsSubPages,
+  countOpenComments,
+} from './commentsOnWall.ts'
+import { CommentsCorner, CommentsPanel } from './CommentsPanel.tsx'
 import { EmptyProject } from './EmptyProject.tsx'
 import { LargeView } from './LargeView.tsx'
 import { Link } from './Link.tsx'
@@ -14,10 +19,10 @@ import { MAX_SIZE, MIN_SIZE, usePictureSize, usePinch, useZoomAnchor } from './p
 import { ProjectMenu } from './ProjectMenu.tsx'
 import { addressOf, navigate } from './router.ts'
 import type { ProjectRoute } from './router.ts'
-import { findPlaceOfAddress, fullLabelOf, NO_PLACE, subPagesOf, topLevelPagesOf } from './subPages.ts'
+import { findPlaceOfAddress, fullLabelOf, subPagesOf, topLevelPagesOf } from './subPages.ts'
 
-// A project: the list of pages on the left, the open page on the canvas, and the picture open large, if any. The
-// Comments page takes the canvas's place when it's open.
+// A project: the list of pages on the left, the open page on the canvas with its comments in a panel beside it, and
+// the picture open large, if any.
 
 type LoadedProject = { project: ProjectData | null; problem: string | null }
 
@@ -49,21 +54,20 @@ function ProjectView(props: {
   const [size, changeSize] = usePictureSize(project.slug, project.pictureSize)
   const scale = size / 100
   const rememberZoomAnchor = useZoomAnchor(canvasRef, scale)
-  const isCommentsPage = route.page === project.commentsPageSlug
-  const place = isCommentsPage ? NO_PLACE : findPlaceOfAddress(project.pages, route.page, route.partsAfterPage)
-  const { page, groupSlug, pictureSlug } = place
+  const isOldCommentsAddress = route.page === project.commentsPageSlug
+  const { page, groupSlug, pictureSlug } = findPlaceOfAddress(project.pages, route.page, route.partsAfterPage)
   const isPictureOpenLarge = page !== null && pictureSlug !== null
   const commentsOnScreen = useCommentsOnScreenState(project, route.comment, reloadProject)
   usePinch((factor, clientX, clientY) => {
-    // A picture open large takes the pinch itself; the page behind it keeps its size. The Comments page has no
-    // pictures to size.
-    if (isPictureOpenLarge || isCommentsPage) return
+    // A picture open large takes the pinch itself; the page behind it keeps its size.
+    if (isPictureOpenLarge) return
     rememberZoomAnchor(clientX, clientY)
     changeSize((previous) => previous * factor)
   })
   const hasPictures = project.pages.some(pageHasPictures)
-  const screenName = isCommentsPage ? 'Comments' : page && fullLabelOf(project.pages, page)
+  const screenName = page && fullLabelOf(project.pages, page)
   useDocumentTitle(screenName ? `${screenName} – ${project.name}` : project.name)
+  useOldCommentsAddressRedirected(project, route, isOldCommentsAddress)
 
   if (!project.folderExists) {
     return (
@@ -80,13 +84,13 @@ function ProjectView(props: {
       </ProjectWithoutPages>
     )
   }
+  if (isOldCommentsAddress) return null
   const changeSizeWithSlider = (value: number) => {
     rememberZoomAnchor()
     changeSize(() => value)
   }
 
-  // With one page, the page list only shows on the Comments page, as the way back.
-  const showsPageList = project.pages.length > 1 || isCommentsPage
+  const showsPageList = project.pages.length > 1
 
   return (
     <CommentsContext.Provider value={commentsOnScreen}>
@@ -95,14 +99,10 @@ function ProjectView(props: {
           <ProjectMenu project={project} />
           {showsPageList && <PageList project={project} currentPage={page} />}
           <div className="sidebar-bottom">
-            <CommentsLink project={project} isCurrent={isCommentsPage} />
-            <CommentsSwitch className="sidebar-switch" />
-            {!isCommentsPage && <SizeSlider size={size} onChange={changeSizeWithSlider} />}
+            <SizeSlider size={size} onChange={changeSizeWithSlider} />
           </div>
         </aside>
-        {isCommentsPage ? (
-          <CommentsPage project={project} />
-        ) : page ? (
+        {page ? (
           <PageCanvas
             project={project}
             page={page}
@@ -113,6 +113,8 @@ function ProjectView(props: {
         ) : (
           <PageNotFound project={project} pageSlug={route.page ?? ''} />
         )}
+        {page && <CommentsPanel project={project} page={page} isPictureOpenLarge={isPictureOpenLarge} />}
+        {page && <CommentsCorner project={project} page={page} />}
         {page && pictureSlug !== null && (
           <LargeView project={project} page={page} groupSlug={groupSlug} pictureSlug={pictureSlug} />
         )}
@@ -296,22 +298,6 @@ function usePageFolds(project: ProjectData): PageFolds {
   return { foldedPages, setPageFolded }
 }
 
-function CommentsLink({ project, isCurrent }: { project: ProjectData; isCurrent: boolean }) {
-  return (
-    <Link
-      to={addressOf(project.slug, project.commentsPageSlug)}
-      className="page-link comments-link"
-      current={isCurrent}
-    >
-      <span className="page-link-label">
-        <CommentIcon />
-        Comments
-      </span>
-      <CommentCount openComments={countOpenComments(project.comments)} />
-    </Link>
-  )
-}
-
 function SizeSlider({ size, onChange }: { size: number; onChange: (size: number) => void }) {
   const percent = Math.round(size)
   return (
@@ -344,6 +330,18 @@ function PageNotFound({ project, pageSlug }: { project: ProjectData; pageSlug: s
 
 function pageHasPictures(page: Page): boolean {
   return page.loosePictures.length > 0 || page.groups.some((group) => group.pictures.length > 0)
+}
+
+// The Comments page went: its address, as an old link may still have it, opens the comment it named where it is, or
+// the first page.
+function useOldCommentsAddressRedirected(project: ProjectData, route: ProjectRoute, isOldCommentsAddress: boolean) {
+  useEffect(() => {
+    const firstPage = project.pages.at(0)
+    if (!isOldCommentsAddress || !firstPage) return
+    const namedComment = project.comments.find((comment) => comment.id === route.comment)
+    const firstPageAddress = addressOf(project.slug, firstPage.slug)
+    navigate(namedComment ? addressOfComment(project, namedComment) : firstPageAddress, { replace: true })
+  }, [project, route.comment, isOldCommentsAddress])
 }
 
 function useDocumentTitle(title: string): void {

@@ -55,7 +55,8 @@ export function PageCanvas(props: {
 }) {
   const { project, page, scale, canvasRef, isPictureOpenLarge } = props
   const now = useNow()
-  const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
+  const commentsOnScreen = useCommentsOnScreen()
+  const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = commentsOnScreen
   const [newCommentPlace, setNewCommentPlace] = useState<NewCommentPlace | null>(null)
   useRememberedScrollPosition(canvasRef, `${project.slug}/${page.slug}`)
   const parent = parentOf(project.pages, page)
@@ -63,11 +64,11 @@ export function PageCanvas(props: {
   const rows = rowsOnPage(page, subPagesOf(project.pages, page))
   const isEmptyPage = rows.length === 0 && page.loosePictures.length === 0
   const hasSkippedPictures = page.skippedPictureCount > 0 || page.skippedCountStoppedEarly
-  const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), commentsHidden, openCommentId)
+  const pagePins = commentsWithPins(commentsOnPageItself(project.comments, page), commentsOnScreen)
   const pinsOfGroup = (group: Group) =>
-    commentsWithPins(commentsOnGroup(project.comments, page, group), commentsHidden, openCommentId)
+    commentsWithPins(commentsOnGroup(project.comments, page, group), commentsOnScreen)
   const openCardComment = findCommentToOpenOnPage(project, page, openCommentId, isPictureOpenLarge)
-  useOpenPinScrolledIntoSight(openCardComment?.id ?? null)
+  useOpenPinScrolledIntoSight(openCardComment?.id ?? null, commentsOnScreen.takeCenteringOn)
   // With comments off there are no Comment buttons, except the one whose new comment is being written.
   const showsCommentButton = (anchorId: string) => !commentsHidden || newCommentPlace?.anchorId === anchorId
 
@@ -183,9 +184,9 @@ function PictureRow(props: { project: ProjectData; page: Page; group: Group | nu
 
 function PictureTile(props: { project: ProjectData; page: Page; group: Group | null; picture: Picture; scale: number }) {
   const { project, page, group, picture, scale } = props
-  const { openCommentId, commentsHidden } = useCommentsOnScreen()
+  const commentsOnScreen = useCommentsOnScreen()
   const commentsHere = commentsOnPicture(project.comments, page, group, picture)
-  const pinnedComments = commentsWithPins(commentsHere, commentsHidden, openCommentId)
+  const pinnedComments = commentsWithPins(commentsHere, commentsOnScreen)
   const address = pictureAddress(project, page, group, picture)
 
   return (
@@ -328,12 +329,24 @@ function newCommentPlaceForGroup(page: Page, pageLabel: string, group: Group): N
   return { target, anchorId: `group/${group.slug}`, title: `${pageLabel} › ${group.label}` }
 }
 
-// A comment opened by its address may be on a group further down the page.
-function useOpenPinScrolledIntoSight(openCommentId: string | null): void {
+// A comment opened by its address may be on a group further down the page. One picked in the panel comes to the
+// middle of the screen, sideways too, and its pin pulses as it arrives.
+function useOpenPinScrolledIntoSight(openCommentId: string | null, takeCenteringOn: (commentId: string) => boolean) {
   useEffect(() => {
     if (openCommentId === null) return
-    document.querySelector(pinSelector(openCommentId))?.scrollIntoView({ block: 'nearest' })
-  }, [openCommentId])
+    const pin = document.querySelector<HTMLElement>(pinSelector(openCommentId))
+    if (!pin) return
+    if (!takeCenteringOn(openCommentId)) {
+      pin.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    pin.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+    pin.classList.remove('just-centered')
+    // Reading the size restarts the pulse on a pin that's still pulsing.
+    void pin.offsetWidth
+    pin.classList.add('just-centered')
+    pin.addEventListener('animationend', () => pin.classList.remove('just-centered'), { once: true })
+  }, [openCommentId, takeCenteringOn])
 }
 
 function describeSkippedPictures(page: Page): string {
