@@ -15,7 +15,7 @@ import { playClosing, playOpening, playStep } from './largeViewMotion.ts'
 import { keepWithinLimits, openingScale, zoomLimits } from './largeViewSize.ts'
 import type { Size, ZoomLimits } from './largeViewSize.ts'
 import { findPictureTile, pictureAddress } from './PageCanvas.tsx'
-import { picturesInReadingOrder, sizeOfPicture } from './pictures.ts'
+import { picturesInReadingOrder } from './pictures.ts'
 import type { PlacedPicture } from './pictures.ts'
 import { usePinch } from './pictureSize.ts'
 import { addressOf, historyState, navigate } from './router.ts'
@@ -297,7 +297,7 @@ function ZoomablePicture(props: {
   const [pinchedZoom, setPinchedZoom] = useState<PinchedZoom | null>(null)
   const projectPictureSizes = useMemo(() => sizesOfPicturesIn(project), [project])
 
-  const ownSize = sizeOfPicture(picture)
+  const ownSize = picture.size
   const canBeSized = ownSize !== null && room !== null
   const opening = canBeSized ? openingScale(ownSize, room, projectPictureSizes) : 1
   const limits = canBeSized ? zoomLimits(ownSize, room, opening) : NO_ZOOM
@@ -376,7 +376,7 @@ function markWhetherScrolledDown(stage: HTMLElement): void {
 
 function sizesOfPicturesIn(project: ProjectData): Size[] {
   const pictures = project.pages.flatMap(picturesInReadingOrder).map(({ picture }) => picture)
-  return pictures.map(sizeOfPicture).filter((size) => size !== null)
+  return pictures.map((picture) => picture.size).filter((size) => size !== null)
 }
 
 function StepButton({ direction, onClick }: { direction: 'previous' | 'next'; onClick: () => void }) {

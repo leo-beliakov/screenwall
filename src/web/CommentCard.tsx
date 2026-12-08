@@ -16,7 +16,6 @@ import { findPictureOfTarget, labelsOfTarget } from './commentsOnWall.ts'
 import { FloatingCard } from './FloatingCard.tsx'
 import { CheckIcon, PaperPlaneIcon, PencilIcon, ReopenIcon, TrashIcon } from './icons.tsx'
 import { Note } from './Note.tsx'
-import { sizeOfPicture } from './pictures.ts'
 import { formatTimeAgo } from './time.ts'
 import { describeProblem, useAction } from './useAction.ts'
 import { useNow } from './useNow.ts'
@@ -353,7 +352,7 @@ function ThenAndNow({ comment, copyName }: { comment: ShownComment; copyName: st
         <Thumbnail
           caption="Now"
           address={pictureFileAddress(project.slug, pictureNow)}
-          size={sizeOfPicture(pictureNow)}
+          size={pictureNow.size}
           spot={comment.spot}
         />
       ) : (

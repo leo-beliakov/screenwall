@@ -2,17 +2,17 @@ import path from 'node:path'
 import { formatTimeAgo } from '../web/time.ts'
 import { countOf } from '../web/words.ts'
 import {
-  APP_FOLDER_NAME,
   CommentError,
   commentStatusOf,
   commentToken,
-  createCommentStore,
   findTargetInPages,
   kindOfTarget,
   partsOfTarget,
   sortCommentsInWallOrder,
 } from './comments.ts'
-import type { CommentMessage, CommentSpot, CommentStore, FoundTarget, StoredComment } from './comments.ts'
+import type { CommentMessage, CommentSpot, FoundTarget, StoredComment } from './comments.ts'
+import { APP_FOLDER_NAME, createCommentStore } from './commentStore.ts'
+import type { CommentStore } from './commentStore.ts'
 import type { ImageSize } from './imageSize.ts'
 import { labelFromName, slugFromName } from './names.ts'
 import { displayPath, findPicturesFolder, isFolder, isPicturesFolderItself, PICTURES_FOLDER_NAME } from './projects.ts'

@@ -1,14 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
-import path from 'node:path'
+import { randomBytes } from 'node:crypto'
 import type { ImageSize } from './imageSize.ts'
 import { makeSlugsUnique } from './names.ts'
-import { isInsideFolder } from './readFolder.ts'
 import type { Group, Page, Picture } from './readFolder.ts'
 
-// Comments for agents: one JSON file per comment in the app's `.screenwall/comments/` folder. Both the server and the
-// `screenwall comments` command read and write them through this file, so the rules live here. The design is in
-// docs/spec.md, under Comments.
+// Comments for agents: what a comment is, whose turn it is, what you and an agent may change, and where on the wall it
+// is. Nothing here touches the disk: commentStore.ts keeps each comment in a file, and both the server and the
+// `screenwall comments` command change comments through it. The design is in docs/spec.md, under Comments.
 
 /** What a comment is on, by the parts of its address: a page, a group on it, or a picture in a group or loose. */
 export type CommentTarget = { page: string; group: string | null; picture: string | null }
@@ -59,39 +56,17 @@ export type ShownComment = StoredComment & {
   changeableMessageIds: string[]
 }
 
-/** Every comment in a project, and the names of comment files that couldn't be read. */
-export type CommentsOnDisk = { comments: StoredComment[]; unreadableFiles: string[] }
-
-/** A new comment from the page, with the picture to keep a copy of when it's on a picture. */
-export type NewComment = {
-  target: CommentTarget
-  spot: CommentSpot | null
-  sizeThen: ImageSize | null
-  pictureFile: string | null
-  text: string
-}
-
 /** Where a comment's picture, group or page is on the wall now. */
 export type FoundTarget = { page: Page; group: Group | null; picture: Picture | null }
 
-/** Reads and writes one app's comments. Every change reads the comment fresh and replaces its whole file. */
-export type CommentStore = {
-  commentsFolder: string
-  readComments(): Promise<CommentsOnDisk>
-  startComment(newComment: NewComment): Promise<StoredComment>
-  addMessageFromYou(id: string, text: string): Promise<StoredComment>
-  editMessageFromYou(id: string, messageId: string, text: string): Promise<StoredComment>
-  /** Deletes the whole comment when it was its only message, and then resolves with null. */
-  deleteMessageFromYou(id: string, messageId: string): Promise<StoredComment | null>
-  setDone(id: string, isDone: boolean): Promise<StoredComment>
-  /** Deletes a whole comment, replies and all, whatever the agent answered, and the copy no other comment uses. */
-  deleteComment(id: string): Promise<void>
-  clearDoneComments(): Promise<number>
-  recordAgentRead(comments: StoredComment[]): Promise<void>
-  answerAsAgent(token: string, text: string, isReadyForReview: boolean): Promise<StoredComment>
-  moveComments(fromParts: string[], toParts: string[]): Promise<StoredComment[]>
-  copyFilePath(copyName: string): string
-  resolveCopyFile(copyName: string): Promise<string | null>
+/** What a new comment starts with, checked, with its copy of the picture kept: `text` is its first message. */
+export type CommentStart = {
+  id: string
+  target: CommentTarget
+  spot: CommentSpot | null
+  sizeThen: ImageSize | null
+  copyName: string | null
+  text: string
 }
 
 type CommentErrorReason = 'not-found' | 'refused' | 'stale'
@@ -108,10 +83,6 @@ export class CommentError extends Error {
   }
 }
 
-export const APP_FOLDER_NAME = '.screenwall'
-const COMMENTS_FOLDER_NAME = 'comments'
-const COPIES_FOLDER_NAME = 'pictures'
-const GITIGNORE_TEXT = '# Screenwall keeps comments for agents here. Delete this file to keep them in git.\n*\n'
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 const ID_LENGTH = 6
 const ID_PATTERN = /^[a-z0-9]{6}$/
@@ -119,247 +90,7 @@ const TOKEN_PATTERN = /^([a-z0-9]{6})@(\d+)$/
 const COPY_NAME_PATTERN = /^[0-9a-f]{16}\.(png|jpg|jpeg|webp|gif)$/
 const MESSAGE_LENGTH_LIMIT = 20_000
 const ADDRESS_PART_LENGTH_LIMIT = 500
-// Clear leaves copies made or reused in the last minute, which a comment being written right then may need.
-const RECENT_COPY_MS = 60_000
 const COMMENTS_PAGE_SLUG = 'comments'
-
-export function createCommentStore(appFolder: string): CommentStore {
-  const screenwallFolder = path.join(appFolder, APP_FOLDER_NAME)
-  const commentsFolder = path.join(screenwallFolder, COMMENTS_FOLDER_NAME)
-  const copiesFolder = path.join(commentsFolder, COPIES_FOLDER_NAME)
-
-  return {
-    commentsFolder,
-    readComments,
-
-    async startComment(newComment) {
-      const target = parseCommentTarget(newComment.target)
-      const isOnPicture = target.picture !== null
-      const spot = isOnPicture ? parseCommentSpot(newComment.spot) : null
-      const text = checkMessageText(newComment.text)
-      await makeCommentsFolder()
-      const copyName = isOnPicture && newComment.pictureFile ? await keepCopyOfPicture(newComment.pictureFile) : null
-      const firstMessage = createMessage('you', text, false)
-      const comment: StoredComment = {
-        id: await pickUnusedId(),
-        target,
-        spot,
-        sizeThen: isOnPicture ? newComment.sizeThen : null,
-        copyName,
-        messages: [firstMessage],
-        isDone: false,
-        revision: 1,
-        createdAt: firstMessage.at,
-        agentRead: null,
-      }
-      await writeComment(comment)
-      return comment
-    },
-
-    async addMessageFromYou(id, text) {
-      const checkedText = checkMessageText(text)
-      return updateComment(id, (comment) => {
-        const message = createMessage('you', checkedText, false)
-        return changed({ ...comment, messages: [...comment.messages, message], isDone: false })
-      })
-    },
-
-    async editMessageFromYou(id, messageId, text) {
-      const checkedText = checkMessageText(text)
-      return updateComment(id, (comment) => {
-        checkYouCanChangeMessage(comment, messageId)
-        const editMessage = (message: CommentMessage) =>
-          message.id === messageId ? { ...message, text: checkedText, editedAt: Date.now() } : message
-        return changed({ ...comment, messages: comment.messages.map(editMessage) })
-      })
-    },
-
-    async deleteMessageFromYou(id, messageId) {
-      return updateOrDeleteComment(id, (comment) => {
-        checkYouCanChangeMessage(comment, messageId)
-        const messagesLeft = comment.messages.filter((message) => message.id !== messageId)
-        return messagesLeft.length === 0 ? null : changed({ ...comment, messages: messagesLeft })
-      })
-    },
-
-    async setDone(id, isDone) {
-      return updateComment(id, (comment) => {
-        const isAlreadySo = comment.isDone === isDone
-        return isAlreadySo ? comment : changed({ ...comment, isDone })
-      })
-    },
-
-    async deleteComment(id) {
-      await updateOrDeleteComment(id, () => null)
-      await removeCopiesNoCommentUses()
-    },
-
-    async clearDoneComments() {
-      const { comments } = await readComments()
-      const doneComments = comments.filter((comment) => comment.isDone)
-      const deleteIfStillDone = (comment: StoredComment) => (comment.isDone ? null : comment)
-      let clearedCount = 0
-      for (const doneComment of doneComments) {
-        const whatsLeft = await updateOrDeleteComment(doneComment.id, deleteIfStillDone).catch(ignoreMissingComment)
-        if (whatsLeft === null) clearedCount++
-      }
-      await removeCopiesNoCommentUses()
-      return clearedCount
-    },
-
-    // Records the revision the agent was shown, so a change made while it was listing stays unread.
-    async recordAgentRead(comments) {
-      const now = Date.now()
-      for (const shownComment of comments) {
-        const agentRead = { at: now, revision: shownComment.revision }
-        await updateComment(shownComment.id, (comment) => ({ ...comment, agentRead })).catch(ignoreMissingComment)
-      }
-    },
-
-    async answerAsAgent(token, text, isReadyForReview) {
-      const parsedToken = parseCommentToken(token)
-      if (!parsedToken) {
-        const howToGiveIt = 'Give it as the list printed it, like k3x9m2@3.'
-        throw new CommentError('refused', `“${token}” isn’t a comment id. ${howToGiveIt}`)
-      }
-      const checkedText = checkMessageText(text)
-      return updateComment(parsedToken.id, (comment) => {
-        checkAgentCanAnswer(comment, parsedToken.revision)
-        const answer = createMessage('agent', checkedText, isReadyForReview)
-        return changed({ ...comment, messages: [...comment.messages, answer] })
-      })
-    },
-
-    // Moving changes where a comment is, not what was said, so it doesn't count as a change an agent's answer could
-    // miss. Nothing moves unless every comment can.
-    async moveComments(fromParts, toParts) {
-      const { comments } = await readComments()
-      const commentsToMove = comments.filter((comment) => startsWithParts(partsOfTarget(comment.target), fromParts))
-      const commentThatCantMove = commentsToMove.find((comment) => !movedTarget(comment.target, fromParts, toParts))
-      if (commentThatCantMove) throw cantMoveError(commentThatCantMove.target, toParts)
-
-      const moveComment = (comment: StoredComment) => {
-        const target = movedTarget(comment.target, fromParts, toParts)
-        return target ? { ...comment, target } : comment
-      }
-      const movedComments: StoredComment[] = []
-      for (const commentToMove of commentsToMove) {
-        const moved = await updateComment(commentToMove.id, moveComment).catch(ignoreMissingComment)
-        if (moved) movedComments.push(moved)
-      }
-      return movedComments
-    },
-
-    copyFilePath(copyName) {
-      return path.join(copiesFolder, copyName)
-    },
-
-    async resolveCopyFile(copyName) {
-      if (!isCopyFileName(copyName)) return null
-      try {
-        const realCopiesFolder = await realpath(copiesFolder)
-        const realCopy = await realpath(path.join(copiesFolder, copyName))
-        const isInside = isInsideFolder(realCopy, realCopiesFolder)
-        return isInside && (await stat(realCopy)).isFile() ? realCopy : null
-      } catch {
-        return null
-      }
-    },
-  }
-
-  async function readComments(): Promise<CommentsOnDisk> {
-    const fileNames = await readdir(commentsFolder).catch((): string[] => [])
-    const commentFileNames = fileNames.filter((name) => name.endsWith('.json') && !name.startsWith('.'))
-    const readings = await Promise.all(commentFileNames.map(readCommentFile))
-    const comments = readings.filter((comment) => comment !== null)
-    const unreadableFiles = commentFileNames.filter((_name, index) => readings[index] === null)
-    return { comments, unreadableFiles }
-  }
-
-  async function readCommentFile(fileName: string): Promise<StoredComment | null> {
-    const text = await readFile(path.join(commentsFolder, fileName), 'utf8').catch(() => null)
-    if (text === null) return null
-    return parseStoredComment(text, fileName.slice(0, -'.json'.length))
-  }
-
-  function updateComment(id: string, change: (comment: StoredComment) => StoredComment): Promise<StoredComment> {
-    return updateOrDeleteComment(id, change) as Promise<StoredComment>
-  }
-
-  // Reads the comment fresh, applies the change and replaces the whole file at once. A change that returns null
-  // deletes the comment; one that returns the comment untouched writes nothing.
-  async function updateOrDeleteComment(
-    id: string,
-    change: (comment: StoredComment) => StoredComment | null,
-  ): Promise<StoredComment | null> {
-    const comment = ID_PATTERN.test(id) ? await readCommentFile(`${id}.json`) : null
-    if (!comment) throw new CommentError('not-found', `There’s no comment ${id}. It may have been deleted.`)
-    const changed = change(comment)
-    if (changed === null) await rm(commentFilePath(id), { force: true })
-    else if (changed !== comment) await writeComment(changed)
-    return changed
-  }
-
-  async function writeComment(comment: StoredComment): Promise<void> {
-    const temporaryPath = path.join(commentsFolder, `.${comment.id}.${randomSuffix()}.tmp`)
-    await writeFile(temporaryPath, `${JSON.stringify(comment, null, 2)}\n`)
-    await rename(temporaryPath, commentFilePath(comment.id))
-  }
-
-  function commentFilePath(id: string): string {
-    return path.join(commentsFolder, `${id}.json`)
-  }
-
-  // Making `.screenwall` is the one time Screenwall writes its .gitignore, so an app that deletes it to keep its
-  // comments in git doesn't get it back.
-  async function makeCommentsFolder(): Promise<void> {
-    const madeScreenwallFolder = await mkdir(screenwallFolder).then(() => true, ignoreFolderExists)
-    if (madeScreenwallFolder) await writeFile(path.join(screenwallFolder, '.gitignore'), GITIGNORE_TEXT)
-    await mkdir(copiesFolder, { recursive: true })
-  }
-
-  // Copies are named after their content, so comments on the same version of a picture share one. Reusing a copy
-  // marks it as fresh, so a Clear running at that moment leaves it.
-  async function keepCopyOfPicture(pictureFile: string): Promise<string> {
-    const bytes = await readFile(pictureFile)
-    const contentHash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
-    const copyName = `${contentHash}${path.extname(pictureFile).toLowerCase()}`
-    const copyPath = path.join(copiesFolder, copyName)
-    const isAlreadyKept = await stat(copyPath).then(() => true, () => false)
-    if (isAlreadyKept) {
-      const now = new Date()
-      await utimes(copyPath, now, now)
-      return copyName
-    }
-    const temporaryPath = path.join(copiesFolder, `.${copyName}.${randomSuffix()}.tmp`)
-    await writeFile(temporaryPath, bytes)
-    await rename(temporaryPath, copyPath)
-    return copyName
-  }
-
-  async function pickUnusedId(): Promise<string> {
-    for (;;) {
-      const id = randomId()
-      const isTaken = await stat(commentFilePath(id)).then(() => true, () => false)
-      if (!isTaken) return id
-    }
-  }
-
-  // An unreadable comment file might use any copy, so nothing is removed while there is one.
-  async function removeCopiesNoCommentUses(): Promise<void> {
-    const { comments, unreadableFiles } = await readComments()
-    if (unreadableFiles.length > 0) return
-    const usedCopies = new Set(comments.map((comment) => comment.copyName))
-    const copyNames = await readdir(copiesFolder).catch((): string[] => [])
-    const unusedCopies = copyNames.filter((name) => isCopyFileName(name) && !usedCopies.has(name))
-    for (const copyName of unusedCopies) {
-      const copyPath = path.join(copiesFolder, copyName)
-      const modified = (await stat(copyPath).catch(() => null))?.mtimeMs ?? 0
-      const isRecent = Date.now() - modified < RECENT_COPY_MS
-      if (!isRecent) await rm(copyPath, { force: true })
-    }
-  }
-}
 
 /** Whose turn a comment is: whoever didn't write last, unless it's done. */
 export function commentStatusOf(comment: StoredComment): CommentStatus {
@@ -443,6 +174,16 @@ export function parseCommentToken(token: string): { id: string; revision: number
   return match ? { id: match[1], revision: Number(match[2]) } : null
 }
 
+/** A new id for a comment or a message: six letters and digits. */
+export function randomId(): string {
+  return [...randomBytes(ID_LENGTH)].map((byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join('')
+}
+
+/** True for a comment's id as `randomId` makes it, which names the comment's file without climbing out of a folder. */
+export function isCommentId(id: string): boolean {
+  return ID_PATTERN.test(id)
+}
+
 export function isCopyFileName(name: string): boolean {
   return COPY_NAME_PATTERN.test(name)
 }
@@ -459,7 +200,16 @@ export function parseCommentSpot(value: unknown): CommentSpot {
   return { across: clamp(value.across, 0, 1), down: Math.max(0, value.down) }
 }
 
-function parseStoredComment(text: string, idFromFileName: string): StoredComment | null {
+/** A message as you or an agent wrote it, trimmed. Refused when it's empty or too long. */
+export function checkMessageText(text: unknown): string {
+  const trimmed = typeof text === 'string' ? text.trim() : ''
+  if (trimmed === '') throw new CommentError('refused', 'Write something first.')
+  if (trimmed.length > MESSAGE_LENGTH_LIMIT) throw new CommentError('refused', 'That’s too long for a comment.')
+  return trimmed
+}
+
+/** A comment file's text, checked: null unless it holds a whole comment, the one its file is named after. */
+export function parseStoredComment(text: string, idFromFileName: string): StoredComment | null {
   try {
     const value = JSON.parse(text)
     return isStoredComment(value) && value.id === idFromFileName ? value : null
@@ -468,11 +218,103 @@ function parseStoredComment(text: string, idFromFileName: string): StoredComment
   }
 }
 
+/** A new comment with your first message, so it's the agent's turn. */
+export function createComment(start: CommentStart): StoredComment {
+  const firstMessage = createMessage('you', start.text, false)
+  return {
+    id: start.id,
+    target: start.target,
+    spot: start.spot,
+    sizeThen: start.sizeThen,
+    copyName: start.copyName,
+    messages: [firstMessage],
+    isDone: false,
+    revision: 1,
+    createdAt: firstMessage.at,
+    agentRead: null,
+  }
+}
+
+/** The comment with a new message from you, which opens it again if it was done. */
+export function withMessageFromYou(comment: StoredComment, text: string): StoredComment {
+  const message = createMessage('you', text, false)
+  return changed({ ...comment, messages: [...comment.messages, message], isDone: false })
+}
+
+/** The comment with one of your messages changed. Refused once the agent has answered it. */
+export function withMessageFromYouEdited(comment: StoredComment, messageId: string, text: string): StoredComment {
+  checkYouCanChangeMessage(comment, messageId)
+  const editMessage = (message: CommentMessage) =>
+    message.id === messageId ? { ...message, text, editedAt: Date.now() } : message
+  return changed({ ...comment, messages: comment.messages.map(editMessage) })
+}
+
+/** The comment without one of your messages, or null when it was the only one. Refused once the agent answered it. */
+export function withoutMessageFromYou(comment: StoredComment, messageId: string): StoredComment | null {
+  checkYouCanChangeMessage(comment, messageId)
+  const messagesLeft = comment.messages.filter((message) => message.id !== messageId)
+  return messagesLeft.length === 0 ? null : changed({ ...comment, messages: messagesLeft })
+}
+
+/** The comment marked done, or open again. The same comment when it already is, so nothing changes. */
+export function withDone(comment: StoredComment, isDone: boolean): StoredComment {
+  const isAlreadySo = comment.isDone === isDone
+  return isAlreadySo ? comment : changed({ ...comment, isDone })
+}
+
+/** The comment with the agent's answer. Refused when it's done, or changed since the agent read it. */
+export function withAnswerFromAgent(
+  comment: StoredComment,
+  revisionTheAgentRead: number,
+  text: string,
+  isReadyForReview: boolean,
+): StoredComment {
+  checkAgentCanAnswer(comment, revisionTheAgentRead)
+  const answer = createMessage('agent', text, isReadyForReview)
+  return changed({ ...comment, messages: [...comment.messages, answer] })
+}
+
+/** True for a comment on the address [parts], or on something inside it. */
+export function isOnOrInside(target: CommentTarget, parts: string[]): boolean {
+  return startsWithParts(partsOfTarget(target), parts)
+}
+
+// A moved comment keeps its kind: a picture comment still names a picture, a group comment a group. Its kind and
+// how many parts its new address has tell whether that address starts with a sub-page, which takes two parts. A
+// sub-page has no loose pictures, so page/group/picture is never a sub-page's loose picture.
+export function movedTarget(target: CommentTarget, fromParts: string[], toParts: string[]): CommentTarget | null {
+  const parts = [...toParts, ...partsOfTarget(target).slice(fromParts.length)]
+  const kind = kindOfTarget(target)
+  if (!parts.every(isAddressPart)) return null
+  const subPage = parts.slice(0, 2).join('/')
+  if (kind === 'page' && parts.length === 1) return { page: parts[0], group: null, picture: null }
+  if (kind === 'page' && parts.length === 2) return { page: subPage, group: null, picture: null }
+  if (kind === 'group' && parts.length === 2) return { page: parts[0], group: parts[1], picture: null }
+  if (kind === 'group' && parts.length === 3) return { page: subPage, group: parts[2], picture: null }
+  if (kind === 'picture' && parts.length === 2) return { page: parts[0], group: null, picture: parts[1] }
+  if (kind === 'picture' && parts.length === 3) return { page: parts[0], group: parts[1], picture: parts[2] }
+  if (kind === 'picture' && parts.length === 4) return { page: subPage, group: parts[2], picture: parts[3] }
+  return null
+}
+
+export function cantMoveError(target: CommentTarget, toParts: string[]): CommentError {
+  const addressRules: Record<TargetKind, string> = {
+    picture:
+      'a picture’s address is page/group/picture, page/picture for one loose on its page, or ' +
+      'page/sub-page/group/picture on a sub-page',
+    group: 'a group’s address is page/group, or page/sub-page/group on a sub-page',
+    page: 'a page’s address is just its name, and a sub-page’s is page/sub-page',
+  }
+  const addressRule = addressRules[kindOfTarget(target)]
+  const whatCantMove = `the comment on ${addressOfTarget(target)} can’t go to ${toParts.join('/')}`
+  return new CommentError('refused', `Nothing moved: ${whatCantMove}, as ${addressRule}.`)
+}
+
 function isStoredComment(value: unknown): value is StoredComment {
   const comment = value as StoredComment | null
   return (
     typeof comment?.id === 'string' &&
-    ID_PATTERN.test(comment.id) &&
+    isCommentId(comment.id) &&
     isCommentTarget(comment.target) &&
     (comment.spot === null || isCommentSpot(comment.spot)) &&
     (comment.sizeThen === null || isImageSize(comment.sizeThen)) &&
@@ -547,46 +389,8 @@ function checkAgentCanAnswer(comment: StoredComment, revisionTheAgentRead: numbe
   }
 }
 
-function checkMessageText(text: unknown): string {
-  const trimmed = typeof text === 'string' ? text.trim() : ''
-  if (trimmed === '') throw new CommentError('refused', 'Write something first.')
-  if (trimmed.length > MESSAGE_LENGTH_LIMIT) throw new CommentError('refused', 'That’s too long for a comment.')
-  return trimmed
-}
-
 function startsWithParts(parts: string[], prefix: string[]): boolean {
   return prefix.length <= parts.length && prefix.every((part, index) => parts[index] === part)
-}
-
-// A moved comment keeps its kind: a picture comment still names a picture, a group comment a group. Its kind and
-// how many parts its new address has tell whether that address starts with a sub-page, which takes two parts. A
-// sub-page has no loose pictures, so page/group/picture is never a sub-page's loose picture.
-function movedTarget(target: CommentTarget, fromParts: string[], toParts: string[]): CommentTarget | null {
-  const parts = [...toParts, ...partsOfTarget(target).slice(fromParts.length)]
-  const kind = kindOfTarget(target)
-  if (!parts.every(isAddressPart)) return null
-  const subPage = parts.slice(0, 2).join('/')
-  if (kind === 'page' && parts.length === 1) return { page: parts[0], group: null, picture: null }
-  if (kind === 'page' && parts.length === 2) return { page: subPage, group: null, picture: null }
-  if (kind === 'group' && parts.length === 2) return { page: parts[0], group: parts[1], picture: null }
-  if (kind === 'group' && parts.length === 3) return { page: subPage, group: parts[2], picture: null }
-  if (kind === 'picture' && parts.length === 2) return { page: parts[0], group: null, picture: parts[1] }
-  if (kind === 'picture' && parts.length === 3) return { page: parts[0], group: parts[1], picture: parts[2] }
-  if (kind === 'picture' && parts.length === 4) return { page: subPage, group: parts[2], picture: parts[3] }
-  return null
-}
-
-function cantMoveError(target: CommentTarget, toParts: string[]): CommentError {
-  const addressRules: Record<TargetKind, string> = {
-    picture:
-      'a picture’s address is page/group/picture, page/picture for one loose on its page, or ' +
-      'page/sub-page/group/picture on a sub-page',
-    group: 'a group’s address is page/group, or page/sub-page/group on a sub-page',
-    page: 'a page’s address is just its name, and a sub-page’s is page/sub-page',
-  }
-  const addressRule = addressRules[kindOfTarget(target)]
-  const whatCantMove = `the comment on ${addressOfTarget(target)} can’t go to ${toParts.join('/')}`
-  return new CommentError('refused', `Nothing moved: ${whatCantMove}, as ${addressRule}.`)
 }
 
 // [page, group, picture, spot, created]. A page's own comments come before its groups, a group's before its
@@ -631,22 +435,4 @@ function isFiniteNumber(value: unknown): value is number {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
-}
-
-function randomId(): string {
-  return [...randomBytes(ID_LENGTH)].map((byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join('')
-}
-
-function randomSuffix(): string {
-  return randomBytes(4).toString('hex')
-}
-
-function ignoreFolderExists(error: NodeJS.ErrnoException): false {
-  if (error.code === 'EEXIST') return false
-  throw error
-}
-
-function ignoreMissingComment(error: unknown): null {
-  if (error instanceof CommentError && error.reason === 'not-found') return null
-  throw error
 }

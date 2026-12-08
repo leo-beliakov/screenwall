@@ -121,7 +121,7 @@ describe('the example project', () => {
     const allPictures = pages.flatMap((page) => [...page.groups.flatMap((group) => group.pictures), ...page.loosePictures])
     const sizeOf = (fileName: string) => {
       const picture = allPictures.find((candidate) => candidate.fileName === fileName)
-      return [picture?.width, picture?.height]
+      return [picture?.size?.width, picture?.size?.height]
     }
 
     expect(sizeOf('2_password_set.png')).toEqual([1080, 2400])

@@ -1,6 +1,7 @@
 import type { CommentMessage, CommentSpot, CommentTarget, ShownComment } from '../server/comments.ts'
+import type { ProjectData } from '../server/projectData.ts'
 import type { Group, Page, Picture } from '../server/readFolder.ts'
-import type { ProjectData, RecentProjectSummary, StartScreenData } from '../server/server.ts'
+import type { RecentProjectSummary, StartScreenData } from '../server/startScreen.ts'
 import { VERSION_HEADER, VERSION_META_NAME } from '../server/versionTags.ts'
 
 // Talking to Screenwall's server. Its routes all start with /_screenwall/, so no project name clashes with them.
@@ -29,7 +30,7 @@ export function loadStartScreen(): Promise<StartScreenData> {
 }
 
 export function loadProject(slug: string): Promise<ProjectData> {
-  return requestJson(`${API}/projects/${encodeURIComponent(slug)}`)
+  return requestJson(projectAddress(slug))
 }
 
 export function openFolder(folder: string): Promise<{ slug: string }> {
@@ -46,11 +47,11 @@ export function removeRecentProject(slug: string): Promise<void> {
 
 /** Kept alive past a page reload, so a size set just before reloading isn't lost. */
 export function savePictureSize(slug: string, size: number): Promise<void> {
-  return requestJson(`${API}/projects/${encodeURIComponent(slug)}/size`, { method: 'PUT', body: { size }, keepalive: true })
+  return requestJson(`${projectAddress(slug)}/size`, { method: 'PUT', body: { size }, keepalive: true })
 }
 
 export function recordProjectOpened(slug: string): Promise<void> {
-  return requestJson(`${API}/projects/${encodeURIComponent(slug)}/opened`, { method: 'POST', body: {} })
+  return requestJson(`${projectAddress(slug)}/opened`, { method: 'POST', body: {} })
 }
 
 export function startComment(projectSlug: string, newComment: NewCommentRequest): Promise<{ id: string }> {
@@ -90,12 +91,12 @@ export function clearDoneComments(projectSlug: string): Promise<{ clearedCount: 
 }
 
 export function saveCommentsHidden(projectSlug: string, hidden: boolean): Promise<void> {
-  const address = `${API}/projects/${encodeURIComponent(projectSlug)}/comments-hidden`
+  const address = `${projectAddress(projectSlug)}/comments-hidden`
   return requestJson(address, { method: 'PUT', body: { hidden } })
 }
 
 export function saveFoldedPage(projectSlug: string, pageSlug: string, folded: boolean): Promise<void> {
-  const address = `${API}/projects/${encodeURIComponent(projectSlug)}/folded-pages`
+  const address = `${projectAddress(projectSlug)}/folded-pages`
   return requestJson(address, { method: 'PUT', body: { page: pageSlug, folded } })
 }
 
@@ -115,7 +116,7 @@ export function tellScreenwallTabClosed(tabId: string): Promise<void> {
 }
 
 export function projectChangesAddress(slug: string): string {
-  return `${API}/projects/${encodeURIComponent(slug)}/events`
+  return `${projectAddress(slug)}/events`
 }
 
 /** The picture's file address. The version changes with the file, so the browser never shows an old copy. */
@@ -124,8 +125,12 @@ export function pictureFileAddress(projectSlug: string, picture: Picture): strin
   return `/_screenwall/files/${encodeURIComponent(projectSlug)}/${encodedPath}?v=${picture.version}`
 }
 
+function projectAddress(slug: string): string {
+  return `${API}/projects/${encodeURIComponent(slug)}`
+}
+
 function commentsAddress(projectSlug: string, commentId?: string): string {
-  const address = `${API}/projects/${encodeURIComponent(projectSlug)}/comments`
+  const address = `${projectAddress(projectSlug)}/comments`
   return commentId === undefined ? address : `${address}/${encodeURIComponent(commentId)}`
 }
 

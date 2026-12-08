@@ -2,6 +2,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import type { Dirent, Stats } from 'node:fs'
 import path from 'node:path'
 import { readImageSize } from './imageSize.ts'
+import type { ImageSize } from './imageSize.ts'
 import { compareNames, labelFromName, makeSlugsUnique, slugFromName } from './names.ts'
 
 // The heart of Screenwall: one function that turns a pictures folder into what the page shows. The folder rules
@@ -18,8 +19,8 @@ export type Picture = {
   modified: number
   /** Changes whenever the file does, so the page never shows an old copy. */
   version: string
-  width: number | null
-  height: number | null
+  /** Null when its size couldn't be read. */
+  size: ImageSize | null
 }
 
 /** One row of pictures: a screen in its states, or a flow in order. */
@@ -232,7 +233,6 @@ async function readPicture(entry: Entry, context: ReadContext): Promise<Picture 
   } catch {
     return null // removed while the folder was being read
   }
-  const size = await readImageSize(entry.fullPath, stats)
   return {
     fileName: entry.name,
     slug: slugFromName(entry.baseName),
@@ -240,8 +240,7 @@ async function readPicture(entry: Entry, context: ReadContext): Promise<Picture 
     path: path.relative(context.picturesFolder, entry.fullPath).split(path.sep).join('/'),
     modified: Math.trunc(stats.mtimeMs),
     version: fileVersionOf(stats),
-    width: size?.width ?? null,
-    height: size?.height ?? null,
+    size: await readImageSize(entry.fullPath, stats),
   }
 }
 

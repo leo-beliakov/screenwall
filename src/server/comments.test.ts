@@ -5,13 +5,14 @@ import {
   commentsPageSlugFor,
   commentStatusOf,
   commentToken,
-  createCommentStore,
   isReadByAgent,
   parseCommentSpot,
   parseCommentTarget,
   prepareCommentsForPage,
 } from './comments.ts'
-import type { CommentError, CommentStore, NewComment, StoredComment } from './comments.ts'
+import type { CommentError, StoredComment } from './comments.ts'
+import { createCommentStore } from './commentStore.ts'
+import type { CommentStore, NewComment } from './commentStore.ts'
 import { readPicturesFolder } from './readFolder.ts'
 import { addToFolder, makeTempFolder, pngHeader, removeTempFolder, setModifiedTime } from './testFolders.ts'
 

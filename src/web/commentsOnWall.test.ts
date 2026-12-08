@@ -125,5 +125,5 @@ function group(slug: string, pictures: Picture[]): Group {
 
 function picture(slug: string): Picture {
   const fileName = `${slug}.png`
-  return { fileName, slug, label: slug, path: fileName, modified: 0, version: '0', width: 100, height: 200 }
+  return { fileName, slug, label: slug, path: fileName, modified: 0, version: '0', size: { width: 100, height: 200 } }
 }

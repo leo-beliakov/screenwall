@@ -360,11 +360,10 @@ you ask it to, like "address the Screenwall comments".
   case, so `.PNG` counts.
 - **Watching:** watch the pictures folder, react only to changes in its top four levels, and wait about 300 ms after
   the last change before telling the page. Watch `.screenwall/comments/` the same way.
-- **Comments:** `src/server/comments.ts` reads and writes the comment files, and both the server and the
-  `screenwall comments` command (`src/server/commentsCommand.ts`) use it, so the rules live in one place, covered by
-  tests. Each change reads the comment
-  fresh and replaces its whole file at once, so the page and an agent writing at the same moment can't leave half a
-  file.
+- **Comments:** `src/server/comments.ts` holds the rules, and `src/server/commentStore.ts` reads and writes the
+  comment files by them. Both the server and the `screenwall comments` command (`src/server/commentsCommand.ts`) go
+  through the store, so the rules live in one place, covered by tests. Each change reads the comment fresh and
+  replaces its whole file at once, so the page and an agent writing at the same moment can't leave half a file.
 - **Folder picker:** on the Mac, the server asks macOS to show its folder picker (`osascript` with `choose folder`)
   and brings it to the front. Elsewhere, the start screen shows a field to type a path.
 - **Safety:** listen on 127.0.0.1 only. Hand out a file only if, after following links, it is inside an opened

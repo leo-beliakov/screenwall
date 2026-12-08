@@ -24,7 +24,6 @@ import {
 import { FloatingCard } from './FloatingCard.tsx'
 import { Link } from './Link.tsx'
 import { Note } from './Note.tsx'
-import { sizeOfPicture } from './pictures.ts'
 import { addressOf } from './router.ts'
 import { fullLabelOf, parentOf, subPagesOf } from './subPages.ts'
 import { formatTimeAgo } from './time.ts'
@@ -255,7 +254,7 @@ function FirstPictureTile(props: { project: ProjectData; group: Group; scale: nu
 // A picture at the canvas's scale. One whose size isn't known is zoomed instead, once it loads.
 function ScaledPicture(props: { project: ProjectData; picture: Picture; scale: number; alt: string }) {
   const { project, picture, scale, alt } = props
-  const size = sizeOfPicture(picture)
+  const size = picture.size
   const width = size ? Math.max(1, Math.round(size.width * scale)) : undefined
   const height = size ? Math.max(1, Math.round(size.height * scale)) : undefined
   return (

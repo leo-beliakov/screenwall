@@ -158,8 +158,7 @@ describe('picture files', () => {
       slug: 'password_set',
       label: 'Password set',
       path: '1_current/3_settings/2_password_set.png',
-      width: 1080,
-      height: 2400,
+      size: { width: 1080, height: 2400 },
     })
   })
 
@@ -172,13 +171,13 @@ describe('picture files', () => {
     const after = (await readPicturesFolder(root))[0].groups[0].pictures[0]
 
     expect(after.version).not.toBe(before.version)
-    expect(after.width).toBe(20)
+    expect(after.size?.width).toBe(20)
   })
 
   it('leaves the size empty when the file is not a readable picture', async () => {
     const pages = await readTree({ '1_p/1_g/broken.png': 'not a png' })
 
-    expect(pages[0].groups[0].pictures[0]).toMatchObject({ width: null, height: null })
+    expect(pages[0].groups[0].pictures[0]).toMatchObject({ size: null })
   })
 })
 
