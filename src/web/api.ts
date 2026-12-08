@@ -82,6 +82,11 @@ export function deleteComment(projectSlug: string, commentId: string): Promise<v
   return requestJson(commentsAddress(projectSlug, commentId), { method: 'DELETE' })
 }
 
+/** Brings back a comment deleted in the last minute, as it was. */
+export function restoreDeletedComment(projectSlug: string, commentId: string): Promise<void> {
+  return requestJson(`${commentsAddress(projectSlug, commentId)}/restore`, { method: 'POST', body: {} })
+}
+
 export function setCommentDone(projectSlug: string, commentId: string, isDone: boolean): Promise<void> {
   return requestJson(`${commentsAddress(projectSlug, commentId)}/done`, { method: 'PUT', body: { isDone } })
 }

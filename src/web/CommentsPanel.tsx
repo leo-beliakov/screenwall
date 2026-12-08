@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { clearDoneComments } from './api.ts'
 import type { Page, ProjectData, ShownComment } from './api.ts'
@@ -15,7 +15,7 @@ import {
 } from './commentsOnWall.ts'
 import type { OpenCommentCount } from './commentsOnWall.ts'
 import { useDismissal } from './FloatingCard.tsx'
-import { CommentIcon } from './icons.tsx'
+import { CommentIcon, TrashIcon } from './icons.tsx'
 import { useKeys } from './keys.ts'
 import { Link } from './Link.tsx'
 import { addressOf } from './router.ts'
@@ -151,7 +151,7 @@ export function CommentsPanel(props: { project: ProjectData; page: Page; isPictu
           title="Resolved"
           comments={lists.resolved}
           renderComment={renderComment}
-          action={<ClearResolvedButton />}
+          action={<ClearResolved />}
         />
       )}
       <footer className="comments-panel-footer">
@@ -200,7 +200,7 @@ function PanelSection(props: {
 }
 
 // A comment folded to a row: where it is on the page, its first message, the agent's answer while it's your turn, and
-// how it stands.
+// how it stands. A trash shows while the pointer is on the row; the comment goes at once, and Undo can bring it back.
 function CommentRow(props: {
   project: ProjectData
   page: Page
@@ -210,6 +210,8 @@ function CommentRow(props: {
   onClick: () => void
 }) {
   const { project, page, comment, now, isOpen, onClick } = props
+  const { deleteComment } = useCommentsOnScreen()
+  const [problem, runAction] = useAction()
   const replyCount = comment.messages.length - 1
   const lastMessage = comment.messages[comment.messages.length - 1]
   const agentAnswer = isYourTurn(comment) && lastMessage.from === 'agent' ? lastMessage.text : null
@@ -218,18 +220,32 @@ function CommentRow(props: {
   const isResolved = comment.status === 'done'
   const className = ['comment-row', isResolved && 'resolved', isOpen && 'open'].filter(Boolean).join(' ')
 
+  const deleteThisComment = () => runAction(() => deleteComment(comment.id))
+
   return (
-    <button type="button" className={className} aria-pressed={isOpen} onClick={onClick}>
-      <span className={`comment-pin ${pinLookOf(comment)}`} aria-hidden="true">
-        <PinIcon comment={comment} />
-      </span>
-      <span className="comment-row-text">
-        <span className="comment-row-place">{placeOnPage(project, page, comment)}</span>
-        <span className="comment-row-message">{comment.messages[0].text}</span>
-        {agentAnswer && <span className="comment-row-answer">Agent: {agentAnswer}</span>}
-        <span className="comment-row-meta">{meta.filter((part) => part !== null).join(' · ')}</span>
-      </span>
-    </button>
+    <div className="comment-row-item">
+      <button type="button" className={className} aria-pressed={isOpen} onClick={onClick}>
+        <span className={`comment-pin ${pinLookOf(comment)}`} aria-hidden="true">
+          <PinIcon comment={comment} />
+        </span>
+        <span className="comment-row-text">
+          <span className="comment-row-place">{placeOnPage(project, page, comment)}</span>
+          <span className="comment-row-message">{comment.messages[0].text}</span>
+          {agentAnswer && <span className="comment-row-answer">Agent: {agentAnswer}</span>}
+          <span className="comment-row-meta">{meta.filter((part) => part !== null).join(' · ')}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        className="comment-row-delete"
+        aria-label="Delete comment"
+        title="Delete comment"
+        onClick={deleteThisComment}
+      >
+        <TrashIcon />
+      </button>
+      {problem && <p className="message-box-problem">{problem}</p>}
+    </div>
   )
 }
 
@@ -261,24 +277,51 @@ function EmptyPanel({ project, page, hasResolved }: { project: ProjectData; page
   )
 }
 
-// Clear deletes every resolved comment in the project for good, on every page, so it asks first and says so.
-function ClearResolvedButton() {
+// Clear deletes every resolved comment in the project for good, on every page, so it asks first, under the heading.
+// Esc says no, as Cancel does, and the focus goes back to Clear.
+function ClearResolved() {
   const { project, reloadProject } = useCommentsOnScreen()
+  const [isAsking, setIsAsking] = useState(false)
+  const [hasAsked, setHasAsked] = useState(false)
   const [problem, runAction] = useAction()
   const resolvedCount = project.comments.filter((comment) => comment.status === 'done').length
+  const whatGoes = resolvedCount === 1 ? 'the resolved comment' : `all ${resolvedCount} resolved comments`
+
+  const startAsking = () => {
+    setIsAsking(true)
+    setHasAsked(true)
+  }
   const clearResolved = () =>
     runAction(async () => {
-      const whatGoes = resolvedCount === 1 ? 'the resolved comment' : `all ${resolvedCount} resolved comments`
-      const isSure = window.confirm(`Delete ${whatGoes} in this project, on every page? This can’t be undone.`)
-      if (!isSure) return
       await clearDoneComments(project.slug)
+      setIsAsking(false)
       await reloadProject()
     })
+  const stopAskingOnEscape = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    setIsAsking(false)
+  }
+
   return (
     <>
-      <button type="button" className="comments-panel-clear" onClick={clearResolved}>
-        Clear
-      </button>
+      {isAsking ? (
+        <div className="clear-question" onKeyDown={stopAskingOnEscape}>
+          <p>Delete {whatGoes} in this project, on every page? This can’t be undone.</p>
+          <div className="clear-question-actions">
+            <button type="button" className="button quiet" onClick={() => setIsAsking(false)}>
+              Cancel
+            </button>
+            <button type="button" className="button primary" autoFocus onClick={clearResolved}>
+              Delete
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="comments-panel-clear" autoFocus={hasAsked} onClick={startAsking}>
+          Clear
+        </button>
+      )}
       {problem && <p className="message-box-problem">{problem}</p>}
     </>
   )

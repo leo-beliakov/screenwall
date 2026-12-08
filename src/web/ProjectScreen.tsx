@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { MAX_PICTURE_SIZE, MIN_PICTURE_SIZE } from '../server/pictureSizeRange.ts'
 import { ApiError, loadProject, projectChangesAddress, recordProjectOpened, saveFoldedPage } from './api.ts'
 import type { Page, ProjectData, ShownComment } from './api.ts'
-import { ResolvedNote } from './CommentCard.tsx'
+import { UndoNote } from './CommentCard.tsx'
 import { CommentCount } from './CommentPins.tsx'
 import { CommentsContext, useCommentsOnScreenState } from './commentsOnScreen.ts'
 import {
@@ -119,7 +119,7 @@ function ProjectView(props: {
           <LargeView project={project} page={page} groupSlug={groupSlug} pictureSlug={pictureSlug} />
         )}
         {problem && <p className="connection-problem">{problem}</p>}
-        <ResolvedNote />
+        <UndoNote />
       </div>
     </CommentsContext.Provider>
   )

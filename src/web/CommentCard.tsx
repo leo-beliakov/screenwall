@@ -4,7 +4,6 @@ import type { ImageSize } from '../server/imageSize.ts'
 import {
   addCommentMessage,
   commentCopyAddress,
-  deleteComment,
   deleteCommentMessage,
   editCommentMessage,
   pictureFileAddress,
@@ -12,6 +11,7 @@ import {
 import type { CommentMessage, CommentSpot, ShownComment } from './api.ts'
 import { STATUS_WORDS } from './CommentPins.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
+import type { JustChanged } from './commentsOnScreen.ts'
 import { findPictureOfTarget, labelsOfTarget } from './commentsOnWall.ts'
 import { FloatingCard } from './FloatingCard.tsx'
 import { CheckIcon, PaperPlaneIcon, PencilIcon, ReopenIcon, TrashIcon } from './icons.tsx'
@@ -21,9 +21,9 @@ import { describeProblem, useAction } from './useAction.ts'
 import { useNow } from './useNow.ts'
 
 // What a comment opens into: its card, with its messages and the box a reply is written in, the card a new comment is
-// written in, and the note that can undo resolving one.
+// written in, and the note that can undo resolving or deleting one.
 
-const RESOLVED_NOTE_MS = 8_000
+const UNDO_NOTE_MS = 8_000
 const THUMBNAIL_WIDTH = 132
 const THUMBNAIL_HEIGHT = 220
 
@@ -74,13 +74,12 @@ export function NewCommentCard(props: {
 /** A comment's messages and what's next: reply, change or delete what the agent hasn't answered, resolve or delete it. */
 export function CommentCard(props: { comment: ShownComment; title?: ReactNode; onClose?: () => void }) {
   const { comment, onClose } = props
-  const { project, reloadProject, resolveComment, reopenComment } = useCommentsOnScreen()
+  const { project, reloadProject, resolveComment, reopenComment, deleteComment } = useCommentsOnScreen()
   const [problem, runAction] = useAction()
   const now = useNow()
   const isResolved = comment.status === 'done'
   const isReadyForReview = comment.status === 'ready-for-review'
   const title = props.title ?? labelsOfTarget(project, comment.target).join(' › ')
-  const hasReplies = comment.messages.length > 1
 
   const reply = async (text: string) => {
     await addCommentMessage(project.slug, comment.id, text)
@@ -93,15 +92,8 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
       await resolveComment(comment.id)
       onClose?.()
     })
-  // The whole comment goes, replies and all, and there's no Undo, so it asks first.
-  const deleteCommentAfterAsking = () =>
-    runAction(async () => {
-      const question = hasReplies ? 'Delete this comment and its replies?' : 'Delete this comment?'
-      if (!window.confirm(question)) return
-      await deleteComment(project.slug, comment.id)
-      onClose?.()
-      await reloadProject()
-    })
+  // It goes at once, card and all; the note at the bottom can bring it back.
+  const deleteThisComment = () => runAction(() => deleteComment(comment.id))
 
   // Esc or a click outside closes the card, so its corner holds Delete rather than Close.
   return (
@@ -118,7 +110,7 @@ export function CommentCard(props: { comment: ShownComment; title?: ReactNode; o
             className="comment-card-delete"
             aria-label="Delete comment"
             title="Delete comment"
-            onClick={deleteCommentAfterAsking}
+            onClick={deleteThisComment}
           >
             <TrashIcon />
           </button>
@@ -152,26 +144,34 @@ function ResolveButton({ isResolved, onClick }: { isResolved: boolean; onClick: 
   )
 }
 
-/** The note at the bottom of the window for a few seconds after resolving a comment, with Undo to reopen it. */
-export function ResolvedNote() {
-  const { justResolved, forgetJustResolved, reopenComment } = useCommentsOnScreen()
-  const [problem, runAction] = useAction()
+/** The note at the bottom of the window for a few seconds after resolving or deleting a comment, with Undo. */
+export function UndoNote() {
+  const { justChanged, forgetJustChanged } = useCommentsOnScreen()
   useEffect(() => {
-    if (justResolved === null) return
-    const timer = setTimeout(forgetJustResolved, RESOLVED_NOTE_MS)
+    if (justChanged === null) return
+    const timer = setTimeout(forgetJustChanged, UNDO_NOTE_MS)
     return () => clearTimeout(timer)
-  }, [justResolved, forgetJustResolved])
-  if (justResolved === null) return null
+  }, [justChanged, forgetJustChanged])
+  if (justChanged === null) return null
+  // A new note starts without the problem an earlier one's Undo ran into.
+  return <UndoNoteFor key={justChanged.changedAt} justChanged={justChanged} />
+}
+
+function UndoNoteFor({ justChanged }: { justChanged: JustChanged }) {
+  const { forgetJustChanged, reopenComment, restoreComment } = useCommentsOnScreen()
+  const [problem, runAction] = useAction()
+  const isDeleted = justChanged.change === 'deleted'
 
   const undo = () =>
     runAction(async () => {
-      await reopenComment(justResolved.commentId)
-      forgetJustResolved()
+      const undoChange = isDeleted ? restoreComment : reopenComment
+      await undoChange(justChanged.commentId)
+      forgetJustChanged()
     })
   return (
-    <div className="resolved-note" role="status">
-      <CheckIcon />
-      <span>{problem ?? 'Comment resolved'}</span>
+    <div className="undo-note" role="status">
+      {isDeleted ? <TrashIcon /> : <CheckIcon />}
+      <span>{problem ?? (isDeleted ? 'Comment deleted' : 'Comment resolved')}</span>
       <button type="button" onClick={undo}>
         Undo
       </button>
@@ -181,7 +181,7 @@ export function ResolvedNote() {
 
 function MessageView(props: { comment: ShownComment; message: CommentMessage; now: number }) {
   const { comment, message, now } = props
-  const { project, reloadProject, closeComment } = useCommentsOnScreen()
+  const { project, reloadProject, showCommentDeleted } = useCommentsOnScreen()
   const [isEditing, setIsEditing] = useState(false)
   const [problem, runAction] = useAction()
   const canChange = comment.changeableMessageIds.includes(message.id)
@@ -198,13 +198,11 @@ function MessageView(props: { comment: ShownComment; message: CommentMessage; no
     await reloadProject()
     setIsEditing(false)
   }
-  // The only message is the whole comment, so deleting it deletes the comment, after asking.
+  // The only message is the whole comment, so deleting it deletes the comment, and Undo can bring it back.
   const deleteMessage = () =>
     runAction(async () => {
-      const isSure = !isOnlyMessage || window.confirm('Delete this comment?')
-      if (!isSure) return
       await deleteCommentMessage(project.slug, comment.id, message.id)
-      if (isOnlyMessage) closeComment()
+      if (isOnlyMessage) return showCommentDeleted(comment.id)
       await reloadProject()
     })
 

@@ -51,6 +51,23 @@ function pageComment(text = 'Too busy.'): NewComment {
   return { ...groupComment(text), target: { page: 'current', group: null, picture: null } }
 }
 
+// Copies made or reused in the last minute stay, so tests about removing them make them older.
+function makeCopiesOld(appFolder: string): void {
+  makeFilesOld(path.join(appFolder, '.screenwall/comments/pictures'))
+}
+
+function makeDeletedCommentsOld(appFolder: string): void {
+  makeFilesOld(path.join(appFolder, '.screenwall/comments/deleted'))
+}
+
+function makeFilesOld(folder: string): void {
+  for (const name of readdirSync(folder)) setModifiedTime(path.join(folder, name), new Date(2026, 0, 1))
+}
+
+function readCopyNames(appFolder: string): string[] {
+  return readdirSync(path.join(appFolder, '.screenwall/comments/pictures')).sort()
+}
+
 async function caughtError(promise: Promise<unknown>): Promise<CommentError> {
   try {
     await promise
@@ -232,49 +249,72 @@ describe('changing your messages', () => {
     expect(deleteRefused.reason).toBe('refused')
   })
 
-  it('deletes the comment along with its only message', async () => {
+  it('deletes the comment along with its only message, and can bring it back', async () => {
     const { appFolder, store } = makeApp()
     const comment = await store.startComment(groupComment())
 
     const whatsLeft = await store.deleteMessageFromYou(comment.id, comment.messages[0].id)
+    const isFileLeft = existsSync(path.join(appFolder, '.screenwall/comments', `${comment.id}.json`))
+    const restored = await store.restoreComment(comment.id)
 
     expect(whatsLeft).toBeNull()
-    expect(existsSync(path.join(appFolder, '.screenwall/comments', `${comment.id}.json`))).toBe(false)
+    expect(isFileLeft).toBe(false)
+    expect(restored).toEqual(comment)
   })
 })
 
 describe('deleting a whole comment', () => {
-  it('deletes a comment the agent has answered, and the copy no other comment uses', async () => {
+  it('deletes a comment the agent has answered, and can bring it back as it was, with its copy', async () => {
     const { appFolder, store } = makeApp()
     const kept = await store.startComment(pictureComment(appFolder))
     const deleted = await store.startComment(pictureComment(appFolder, '1_no_password.png'))
-    await store.answerAsAgent(commentToken(deleted), 'Made the lock icon bigger.', true)
-    const copiesFolder = path.join(appFolder, '.screenwall/comments/pictures')
-    for (const name of readdirSync(copiesFolder)) setModifiedTime(path.join(copiesFolder, name), new Date(2026, 0, 1))
+    const answered = await store.answerAsAgent(commentToken(deleted), 'Made the lock icon bigger.', true)
+    makeCopiesOld(appFolder)
 
     await store.deleteComment(deleted.id)
+    const idsAfterDeleting = (await store.readComments()).comments.map((comment) => comment.id)
+    const restored = await store.restoreComment(deleted.id)
+    const idsAfterRestoring = (await store.readComments()).comments.map((comment) => comment.id)
 
-    expect((await store.readComments()).comments.map((comment) => comment.id)).toEqual([kept.id])
-    expect(readdirSync(copiesFolder)).toEqual([kept.copyName])
+    expect(idsAfterDeleting).toEqual([kept.id])
+    expect(restored).toEqual(answered)
+    expect(idsAfterRestoring.sort()).toEqual([kept.id, deleted.id].sort())
+    expect(readCopyNames(appFolder)).toEqual([kept.copyName, deleted.copyName].sort())
+  })
+
+  it('removes a comment for good a minute after it was deleted, and the copy no other comment uses', async () => {
+    const { appFolder, store } = makeApp()
+    const kept = await store.startComment(pictureComment(appFolder))
+    const deleted = await store.startComment(pictureComment(appFolder, '1_no_password.png'))
+    makeCopiesOld(appFolder)
+    await store.deleteComment(deleted.id)
+    makeDeletedCommentsOld(appFolder)
+
+    await store.removeOldDeletedComments()
+    const refused = await caughtError(store.restoreComment(deleted.id))
+
+    expect(refused.reason).toBe('not-found')
+    expect(readCopyNames(appFolder)).toEqual([kept.copyName])
   })
 })
 
 describe('clearing done comments', () => {
-  it('deletes done comments and the copies no other comment uses', async () => {
+  it('deletes done comments, and the copies no other comment uses once they’re gone for good', async () => {
     const { appFolder, store } = makeApp()
     const kept = await store.startComment(pictureComment(appFolder))
     const sharingCopy = await store.startComment(pictureComment(appFolder, '2_password_set.png', 'Shares the copy.'))
     const ownCopy = await store.startComment(pictureComment(appFolder, '1_no_password.png'))
     await store.setDone(sharingCopy.id, true)
     await store.setDone(ownCopy.id, true)
-    const copiesFolder = path.join(appFolder, '.screenwall/comments/pictures')
-    for (const name of readdirSync(copiesFolder)) setModifiedTime(path.join(copiesFolder, name), new Date(2026, 0, 1))
+    makeCopiesOld(appFolder)
 
     const clearedCount = await store.clearDoneComments()
+    makeDeletedCommentsOld(appFolder)
+    await store.removeOldDeletedComments()
 
     expect(clearedCount).toBe(2)
     expect((await store.readComments()).comments.map((comment) => comment.id)).toEqual([kept.id])
-    expect(readdirSync(copiesFolder)).toEqual([kept.copyName])
+    expect(readCopyNames(appFolder)).toEqual([kept.copyName])
   })
 
   it('removes no copies while a comment file can’t be read', async () => {

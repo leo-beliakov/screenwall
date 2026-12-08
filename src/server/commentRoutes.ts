@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { findTargetInPages, parseCommentSpot, parseCommentTarget } from './comments.ts'
 import type { StoredComment } from './comments.ts'
-import { createCommentStore } from './commentStore.ts'
+import { createCommentStore, KEEP_DELETED_MS } from './commentStore.ts'
 import type { CommentStore } from './commentStore.ts'
 import type { LiveProjects } from './liveProjects.ts'
 import { appFolderFor, findPicturesFolder } from './projects.ts'
@@ -30,6 +30,7 @@ export function createCommentRoutes(liveProjects: LiveProjects): CommentRoutes {
   // POST comments                              start a comment
   // POST comments/clear-done                   delete done comments and the copies no comment uses
   // DELETE comments/<id>                       delete a whole comment, replies and all
+  // POST comments/<id>/restore                 bring back a comment deleted in the last minute
   // POST comments/<id>/messages                add a message, which opens a done comment again
   // PUT, DELETE comments/<id>/messages/<id>    change or delete a message the agent hasn't answered
   // PUT comments/<id>/done                     mark done, or open again
@@ -48,6 +49,7 @@ export function createCommentRoutes(liveProjects: LiveProjects): CommentRoutes {
     const isAboutMessages = parts.length === 2 && part === 'messages'
     const isAboutOneMessage = parts.length === 3 && part === 'messages'
     const isAboutBeingDone = parts.length === 2 && part === 'done'
+    const isAboutRestoring = parts.length === 2 && part === 'restore'
 
     if (isAboutAllComments && method === 'POST') {
       const comment = await startCommentFromRequest(request, project, store)
@@ -55,10 +57,16 @@ export function createCommentRoutes(liveProjects: LiveProjects): CommentRoutes {
     }
     if (isAboutDoneComments && method === 'POST') {
       const clearedCount = await store.clearDoneComments()
+      removeDeletedCommentsLater(store)
       return answerCommentChange(response, project, { clearedCount })
     }
     if (isAboutOneComment && method === 'DELETE') {
       await store.deleteComment(commentId)
+      removeDeletedCommentsLater(store)
+      return answerCommentChange(response, project)
+    }
+    if (isAboutRestoring && method === 'POST') {
+      await store.restoreComment(commentId)
       return answerCommentChange(response, project)
     }
     if (isAboutMessages && method === 'POST') {
@@ -71,6 +79,7 @@ export function createCommentRoutes(liveProjects: LiveProjects): CommentRoutes {
     }
     if (isAboutOneMessage && method === 'DELETE') {
       await store.deleteMessageFromYou(commentId, messageId)
+      removeDeletedCommentsLater(store)
       return answerCommentChange(response, project)
     }
     if (isAboutBeingDone && method === 'PUT') {
@@ -87,6 +96,13 @@ export function createCommentRoutes(liveProjects: LiveProjects): CommentRoutes {
     if (answer) sendJson(response, answer)
     else sendNoContent(response)
   }
+}
+
+// A deleted comment can be brought back for a minute, and then goes for good: here, or at the next deletion if
+// Screenwall stopped before then.
+function removeDeletedCommentsLater(store: CommentStore): void {
+  const removeThem = () => store.removeOldDeletedComments().catch(() => {})
+  setTimeout(removeThem, KEEP_DELETED_MS + 1_000).unref()
 }
 
 // A comment can only be started on what's on the wall now. A comment on a picture keeps a copy of it.

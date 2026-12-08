@@ -1289,8 +1289,8 @@ a.recent-link:hover {
   font-weight: 600;
 }
 
-/* For a few seconds after a comment is resolved, at the bottom of the window, over the large view too. */
-.resolved-note {
+/* For a few seconds after a comment is resolved or deleted, at the bottom of the window, over the large view too. */
+.undo-note {
   position: fixed;
   left: 50%;
   bottom: 24px;
@@ -1308,7 +1308,7 @@ a.recent-link:hover {
     0 8px 28px rgba(0, 0, 0, 0.28);
 }
 
-.resolved-note button {
+.undo-note button {
   font: inherit;
   font-weight: 600;
   color: #fff;
@@ -1319,7 +1319,7 @@ a.recent-link:hover {
   cursor: pointer;
 }
 
-.resolved-note button:hover {
+.undo-note button:hover {
   background: rgba(255, 255, 255, 0.28);
 }
 
@@ -1506,6 +1506,34 @@ a.recent-link:hover {
   background: var(--box);
 }
 
+/* Clear's question takes the whole row under the Resolved heading, in place of the button. */
+.clear-question {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.clear-question p {
+  margin: 0;
+}
+
+.clear-question-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.clear-question .button {
+  padding: 3px 12px;
+  font-size: 12px;
+}
+
 .comments-panel-section-count {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -1609,6 +1637,46 @@ a.recent-link:hover {
   margin-top: 2px;
   font-size: 12px;
   color: var(--text-quiet);
+}
+
+/* A row's trash sits in its top right corner and shows while the pointer is on the row or the trash has focus; with no
+   pointer, always. It's white, so it covers a long name under it rather than mixing with it. */
+.comment-row-item {
+  position: relative;
+}
+
+.comment-row-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-faded);
+  background: #fff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.comment-row-item:hover .comment-row-delete,
+.comment-row-delete:focus-visible {
+  opacity: 1;
+}
+
+.comment-row-delete:hover {
+  color: var(--text);
+  background: var(--box);
+}
+
+@media (hover: none) {
+  .comment-row-delete {
+    opacity: 1;
+  }
 }
 
 .comments-panel-footer {

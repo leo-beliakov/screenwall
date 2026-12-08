@@ -27,7 +27,8 @@ import { isInsideFolder } from './readFolder.ts'
 
 // Where comments are kept: one JSON file per comment in the app's `.screenwall/comments/` folder, beside the copies of
 // the pictures they're on. Every change reads the comment fresh, applies one of the rules in comments.ts, and replaces
-// the whole file at once, so the page and an agent writing at the same moment can't leave half a file.
+// the whole file at once, so the page and an agent writing at the same moment can't leave half a file. A deleted
+// comment's file waits a minute in `deleted/`, so Undo can bring it back.
 
 /** Every comment in a project, and the names of comment files that couldn't be read. */
 export type CommentsOnDisk = { comments: StoredComment[]; unreadableFiles: string[] }
@@ -51,8 +52,12 @@ export type CommentStore = {
   /** Deletes the whole comment when it was its only message, and then resolves with null. */
   deleteMessageFromYou(id: string, messageId: string): Promise<StoredComment | null>
   setDone(id: string, isDone: boolean): Promise<StoredComment>
-  /** Deletes a whole comment, replies and all, whatever the agent answered, and the copy no other comment uses. */
+  /** Deletes a whole comment, replies and all, whatever the agent answered. */
   deleteComment(id: string): Promise<void>
+  /** Brings back a comment deleted in the last minute, as it was, with its copy. */
+  restoreComment(id: string): Promise<StoredComment>
+  /** Removes comments deleted over a minute ago for good, and the copies no comment uses. */
+  removeOldDeletedComments(): Promise<void>
   clearDoneComments(): Promise<number>
   recordAgentRead(comments: StoredComment[]): Promise<void>
   answerAsAgent(token: string, text: string, isReadyForReview: boolean): Promise<StoredComment>
@@ -64,6 +69,9 @@ export type CommentStore = {
 export const APP_FOLDER_NAME = '.screenwall'
 const COMMENTS_FOLDER_NAME = 'comments'
 const COPIES_FOLDER_NAME = 'pictures'
+const DELETED_FOLDER_NAME = 'deleted'
+/** How long a deleted comment can be brought back. */
+export const KEEP_DELETED_MS = 60_000
 const GITIGNORE_TEXT = '# Screenwall keeps comments for agents here. Delete this file to keep them in git.\n*\n'
 // Clear leaves copies made or reused in the last minute, which a comment being written right then may need.
 const RECENT_COPY_MS = 60_000
@@ -72,6 +80,7 @@ export function createCommentStore(appFolder: string): CommentStore {
   const screenwallFolder = path.join(appFolder, APP_FOLDER_NAME)
   const commentsFolder = path.join(screenwallFolder, COMMENTS_FOLDER_NAME)
   const copiesFolder = path.join(commentsFolder, COPIES_FOLDER_NAME)
+  const deletedFolder = path.join(commentsFolder, DELETED_FOLDER_NAME)
 
   return {
     commentsFolder,
@@ -101,7 +110,9 @@ export function createCommentStore(appFolder: string): CommentStore {
     },
 
     async deleteMessageFromYou(id, messageId) {
-      return updateOrDeleteComment(id, (comment) => withoutMessageFromYou(comment, messageId))
+      const whatsLeft = await updateOrDeleteComment(id, (comment) => withoutMessageFromYou(comment, messageId))
+      if (whatsLeft === null) await removeOldDeletedComments()
+      return whatsLeft
     },
 
     async setDone(id, isDone) {
@@ -110,8 +121,19 @@ export function createCommentStore(appFolder: string): CommentStore {
 
     async deleteComment(id) {
       await updateOrDeleteComment(id, () => null)
-      await removeCopiesNoCommentUses()
+      await removeOldDeletedComments()
     },
+
+    async restoreComment(id) {
+      const comment = isCommentId(id) ? await readCommentFile(deletedFolder, `${id}.json`) : null
+      if (!comment) throw new CommentError('not-found', `Comment ${id} can’t be brought back any more.`)
+      const isIdTaken = await stat(commentFilePath(id)).then(() => true, () => false)
+      if (isIdTaken) throw new CommentError('refused', `There’s a comment ${id} already.`)
+      await rename(deletedFilePath(id), commentFilePath(id))
+      return comment
+    },
+
+    removeOldDeletedComments,
 
     async clearDoneComments() {
       const { comments } = await readComments()
@@ -122,7 +144,7 @@ export function createCommentStore(appFolder: string): CommentStore {
         const whatsLeft = await updateOrDeleteComment(doneComment.id, deleteIfStillDone).catch(ignoreMissingComment)
         if (whatsLeft === null) clearedCount++
       }
-      await removeCopiesNoCommentUses()
+      await removeOldDeletedComments()
       return clearedCount
     },
 
@@ -185,17 +207,21 @@ export function createCommentStore(appFolder: string): CommentStore {
     },
   }
 
-  async function readComments(): Promise<CommentsOnDisk> {
-    const fileNames = await readdir(commentsFolder).catch((): string[] => [])
+  function readComments(): Promise<CommentsOnDisk> {
+    return readCommentsIn(commentsFolder)
+  }
+
+  async function readCommentsIn(folder: string): Promise<CommentsOnDisk> {
+    const fileNames = await readdir(folder).catch((): string[] => [])
     const commentFileNames = fileNames.filter((name) => name.endsWith('.json') && !name.startsWith('.'))
-    const readings = await Promise.all(commentFileNames.map(readCommentFile))
+    const readings = await Promise.all(commentFileNames.map((fileName) => readCommentFile(folder, fileName)))
     const comments = readings.filter((comment) => comment !== null)
     const unreadableFiles = commentFileNames.filter((_name, index) => readings[index] === null)
     return { comments, unreadableFiles }
   }
 
-  async function readCommentFile(fileName: string): Promise<StoredComment | null> {
-    const text = await readFile(path.join(commentsFolder, fileName), 'utf8').catch(() => null)
+  async function readCommentFile(folder: string, fileName: string): Promise<StoredComment | null> {
+    const text = await readFile(path.join(folder, fileName), 'utf8').catch(() => null)
     if (text === null) return null
     return parseStoredComment(text, fileName.slice(0, -'.json'.length))
   }
@@ -210,12 +236,32 @@ export function createCommentStore(appFolder: string): CommentStore {
     id: string,
     change: (comment: StoredComment) => StoredComment | null,
   ): Promise<StoredComment | null> {
-    const comment = isCommentId(id) ? await readCommentFile(`${id}.json`) : null
+    const comment = isCommentId(id) ? await readCommentFile(commentsFolder, `${id}.json`) : null
     if (!comment) throw new CommentError('not-found', `There’s no comment ${id}. It may have been deleted.`)
     const changed = change(comment)
-    if (changed === null) await rm(commentFilePath(id), { force: true })
+    if (changed === null) await moveCommentToDeleted(id)
     else if (changed !== comment) await writeComment(changed)
     return changed
+  }
+
+  // Its file's time becomes the time it was deleted, which says when it goes for good.
+  async function moveCommentToDeleted(id: string): Promise<void> {
+    await mkdir(deletedFolder, { recursive: true })
+    const isMoved = await rename(commentFilePath(id), deletedFilePath(id)).then(() => true, ignoreMissingFile)
+    if (!isMoved) return
+    const now = new Date()
+    await utimes(deletedFilePath(id), now, now)
+  }
+
+  async function removeOldDeletedComments(): Promise<void> {
+    const fileNames = await readdir(deletedFolder).catch((): string[] => [])
+    for (const fileName of fileNames) {
+      const filePath = path.join(deletedFolder, fileName)
+      const deletedAt = (await stat(filePath).catch(() => null))?.mtimeMs ?? 0
+      const isOld = Date.now() - deletedAt >= KEEP_DELETED_MS
+      if (isOld) await rm(filePath, { force: true })
+    }
+    await removeCopiesNoCommentUses()
   }
 
   async function writeComment(comment: StoredComment): Promise<void> {
@@ -226,6 +272,10 @@ export function createCommentStore(appFolder: string): CommentStore {
 
   function commentFilePath(id: string): string {
     return path.join(commentsFolder, `${id}.json`)
+  }
+
+  function deletedFilePath(id: string): string {
+    return path.join(deletedFolder, `${id}.json`)
   }
 
   // Making `.screenwall` is the one time Screenwall writes its .gitignore, so an app that deletes it to keep its
@@ -263,11 +313,14 @@ export function createCommentStore(appFolder: string): CommentStore {
     }
   }
 
-  // An unreadable comment file might use any copy, so nothing is removed while there is one.
+  // An unreadable comment file might use any copy, so nothing is removed while there is one. A deleted comment keeps
+  // its copy while it can still be brought back.
   async function removeCopiesNoCommentUses(): Promise<void> {
-    const { comments, unreadableFiles } = await readComments()
-    if (unreadableFiles.length > 0) return
-    const usedCopies = new Set(comments.map((comment) => comment.copyName))
+    const current = await readComments()
+    const deleted = await readCommentsIn(deletedFolder)
+    const hasUnreadableFile = current.unreadableFiles.length > 0 || deleted.unreadableFiles.length > 0
+    if (hasUnreadableFile) return
+    const usedCopies = new Set([...current.comments, ...deleted.comments].map((comment) => comment.copyName))
     const copyNames = await readdir(copiesFolder).catch((): string[] => [])
     const unusedCopies = copyNames.filter((name) => isCopyFileName(name) && !usedCopies.has(name))
     for (const copyName of unusedCopies) {
@@ -285,6 +338,11 @@ function randomSuffix(): string {
 
 function ignoreFolderExists(error: NodeJS.ErrnoException): false {
   if (error.code === 'EEXIST') return false
+  throw error
+}
+
+function ignoreMissingFile(error: NodeJS.ErrnoException): false {
+  if (error.code === 'ENOENT') return false
   throw error
 }
 

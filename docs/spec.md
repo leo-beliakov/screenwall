@@ -246,13 +246,16 @@ you ask it to, like "address the Screenwall comments".
   the window offers Undo. Replying to a resolved comment, or its Reopen button, opens it again.
 - Show resolved, at the bottom of the panel, lists the page's resolved comments and shows their pins in grey. Clear,
   next to them, deletes every resolved comment in the project, on every page, with the copies no other comment uses,
-  after asking once.
+  after asking once in the panel, under the Resolved heading. Esc says no.
 - While a comment waits on the agent, it shows when an agent last read it, like "Agent read this 4 minutes ago".
   Nothing is locked: if you add, change or finish something in a comment after an agent read it, the agent's answer is
   refused and it's shown what changed. That also stops a second agent from answering a comment another one answered.
 - You can add messages at any time, and change or delete any of yours the agent hasn't answered yet. Deleting a
   comment's only message deletes the comment. The trash at the top of its card deletes a whole comment, replies and
-  all, whatever the agent answered, after asking.
+  all, whatever the agent answered. So does the trash on its row in the panel, which shows while the pointer is on the
+  row.
+- Deleting a comment doesn't ask first. It goes at once, and for a few seconds a note at the bottom of the window offers
+  Undo, which brings it back as it was.
 
 ### How comments look
 
@@ -295,6 +298,8 @@ you ask it to, like "address the Screenwall comments".
 - In `.screenwall/comments/`, in the folder the project is named after: the folder you opened, or its parent if you
   opened a `screenwall` folder. Each comment is a JSON file; the copies of pictures are in `pictures/` beside them,
   named after their content.
+- A deleted comment's file waits in `deleted/` beside them for a minute, so Undo can bring it back with its copy. Then
+  it goes for good, and so does its copy, unless another comment uses it.
 - When Screenwall makes `.screenwall`, it puts a `.gitignore` in it that ignores everything, so comments stay out of
   commits. An app that wants its comments in git deletes that file; Screenwall doesn't put it back.
 - Agents change comments only through the command, never by editing the files.

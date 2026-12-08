@@ -357,6 +357,20 @@ describe('comments', () => {
     expect(comments.map((candidate) => candidate.id)).not.toContain(comment.id)
   })
 
+  it('brings back a comment deleted a moment ago, replies and all, but only once', async () => {
+    const comment = await startComment('First thought.')
+    await sendJson(`comments/${comment.id}/messages`, { text: 'Second thought.' })
+    await sendJson(`comments/${comment.id}`, {}, 'DELETE')
+
+    const response = await sendJson(`comments/${comment.id}/restore`, {})
+    const again = await sendJson(`comments/${comment.id}/restore`, {})
+    const restored = (await readProject()).comments.find((candidate) => candidate.id === comment.id)
+
+    expect(response.ok).toBe(true)
+    expect(again.status).toBe(404)
+    expect(restored?.messages.map((message) => message.text)).toEqual(['First thought.', 'Second thought.'])
+  })
+
   it('refuses a comment on something that isn’t on the wall, or without a spot on a picture', async () => {
     const missing = await sendJson('comments', { target: { page: 'gone', group: null, picture: null }, text: 'Hi' })
     const withoutSpot = await sendJson('comments', { target: pictureTarget, text: 'Hi' })

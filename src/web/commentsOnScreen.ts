@@ -1,10 +1,15 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
-import { saveCommentsHidden, setCommentDone } from './api.ts'
+import {
+  deleteComment as deleteCommentOnServer,
+  restoreDeletedComment,
+  saveCommentsHidden,
+  setCommentDone,
+} from './api.ts'
 import type { ProjectData } from './api.ts'
 import { historyState, navigate, withComment } from './router.ts'
 
 // What every pin, card and Comment button on a project's screen shares: the open comment, whether comments are off
-// and whether resolved ones show, the comment just resolved, and a way to reload the project after a change.
+// and whether resolved ones show, the comment just resolved or deleted, and a way to reload the project after a change.
 
 /** The comment state of a project's screen, shared by its pins, cards and buttons. */
 export type CommentsOnScreen = {
@@ -22,16 +27,21 @@ export type CommentsOnScreen = {
   /** True once for the comment last opened centered, so only that opening moves the page. */
   takeCenteringOn(commentId: string): boolean
   closeComment(): void
-  /** Resolves a comment and keeps it as the one just resolved, which the note at the bottom can reopen. */
+  /** Resolves a comment and keeps it as the one just changed, which the note at the bottom can reopen. */
   resolveComment(commentId: string): Promise<void>
   reopenComment(commentId: string): Promise<void>
-  justResolved: JustResolved | null
-  forgetJustResolved(): void
+  /** Deletes a whole comment, replies and all, and closes it; the note at the bottom can bring it back. */
+  deleteComment(commentId: string): Promise<void>
+  /** Closes a comment that was just deleted, and shows the note at the bottom that can bring it back. */
+  showCommentDeleted(commentId: string): Promise<void>
+  restoreComment(commentId: string): Promise<void>
+  justChanged: JustChanged | null
+  forgetJustChanged(): void
   reloadProject(): Promise<void>
 }
 
-/** The comment resolved last on this screen, and when, so resolving one again shows its note afresh. */
-export type JustResolved = { commentId: string; resolvedAt: number }
+/** The comment resolved or deleted last on this screen, and when, so doing it again shows its note afresh. */
+export type JustChanged = { commentId: string; change: 'resolved' | 'deleted'; changedAt: number }
 
 export const CommentsContext = createContext<CommentsOnScreen | null>(null)
 
@@ -53,7 +63,7 @@ export function useCommentsOnScreenState(
   // A choice made here shows at once; until then, the saved one holds.
   const [commentsHiddenHere, setCommentsHiddenHere] = useState<boolean | null>(null)
   const commentsHidden = commentsHiddenHere ?? project.commentsHidden
-  const [justResolved, setJustResolved] = useState<JustResolved | null>(null)
+  const [justChanged, setJustChanged] = useState<JustChanged | null>(null)
   const [showsResolved, setShowsResolved] = useState(false)
   const commentToCenterOn = useRef<string | null>(null)
 
@@ -91,7 +101,7 @@ export function useCommentsOnScreenState(
     async (commentId: string) => {
       await setCommentDone(project.slug, commentId, true)
       await reloadProject()
-      setJustResolved({ commentId, resolvedAt: Date.now() })
+      setJustChanged({ commentId, change: 'resolved', changedAt: Date.now() })
     },
     [project.slug, reloadProject],
   )
@@ -104,7 +114,32 @@ export function useCommentsOnScreenState(
     [project.slug, reloadProject],
   )
 
-  const forgetJustResolved = useCallback(() => setJustResolved(null), [])
+  const showCommentDeleted = useCallback(
+    async (commentId: string) => {
+      if (commentId === openCommentId) closeComment()
+      await reloadProject()
+      setJustChanged({ commentId, change: 'deleted', changedAt: Date.now() })
+    },
+    [openCommentId, closeComment, reloadProject],
+  )
+
+  const deleteComment = useCallback(
+    async (commentId: string) => {
+      await deleteCommentOnServer(project.slug, commentId)
+      await showCommentDeleted(commentId)
+    },
+    [project.slug, showCommentDeleted],
+  )
+
+  const restoreComment = useCallback(
+    async (commentId: string) => {
+      await restoreDeletedComment(project.slug, commentId)
+      await reloadProject()
+    },
+    [project.slug, reloadProject],
+  )
+
+  const forgetJustChanged = useCallback(() => setJustChanged(null), [])
 
   return useMemo(
     () => ({
@@ -120,8 +155,11 @@ export function useCommentsOnScreenState(
       closeComment,
       resolveComment,
       reopenComment,
-      justResolved,
-      forgetJustResolved,
+      deleteComment,
+      showCommentDeleted,
+      restoreComment,
+      justChanged,
+      forgetJustChanged,
       reloadProject,
     }),
     [
@@ -136,8 +174,11 @@ export function useCommentsOnScreenState(
       closeComment,
       resolveComment,
       reopenComment,
-      justResolved,
-      forgetJustResolved,
+      deleteComment,
+      showCommentDeleted,
+      restoreComment,
+      justChanged,
+      forgetJustChanged,
       reloadProject,
     ],
   )
