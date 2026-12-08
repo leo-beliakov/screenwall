@@ -21,8 +21,13 @@ afterAll(() => {
   removeTempFolder(workFolder)
 })
 
-// Runs `screenwall` and resolves with its first line of output, or everything it printed once it exits.
-function runScreenwall(commandArguments: string[], port: number): Promise<{ output: string; command: ChildProcess }> {
+// Runs `screenwall` and resolves once its output has the text, its first line by default, or with everything it printed
+// once it exits.
+function runScreenwall(
+  commandArguments: string[],
+  port: number,
+  untilOutputHas = '\n',
+): Promise<{ output: string; command: ChildProcess }> {
   const command = spawn(process.execPath, [COMMAND, ...commandArguments], {
     env: { ...process.env, SCREENWALL_SETTINGS_FILE: settingsFile, SCREENWALL_PORT: String(port) },
   })
@@ -31,7 +36,7 @@ function runScreenwall(commandArguments: string[], port: number): Promise<{ outp
     let output = ''
     command.stdout.on('data', (chunk) => {
       output += chunk
-      if (output.includes('\n')) resolve({ output, command })
+      if (output.includes(untilOutputHas)) resolve({ output, command })
     })
     command.stderr.on('data', (chunk) => (output += chunk))
     command.on('exit', () => resolve({ output, command }))
@@ -67,7 +72,50 @@ describe.skipIf(!isPageBuilt)('the screenwall command', () => {
     expect(result.output).toContain('There\'s no folder at')
     expect(await exitCodeOf(result.command)).toBe(1)
   })
+
+  it('replaces a Screenwall running older code on its port, so its tabs reload into the new one', async () => {
+    const port = firstPort + 4
+    await startOlderScreenwall(port, { knowsVersions: true })
+
+    const started = await runScreenwall(['--no-open'], port, 'Ctrl+C')
+    const hello = await (await fetch(`http://127.0.0.1:${port}/_screenwall/api/hello`)).json()
+
+    expect(started.output).toContain(`Screenwall is running at http://localhost:${port}/`)
+    expect(started.output).toContain('It replaced a Screenwall running older code')
+    expect(hello.version).toMatch(/^[0-9a-f]{12}$/)
+  })
+
+  it('leaves a Screenwall from before versions running, takes the next port and says so', async () => {
+    const port = firstPort + 6
+    await startOlderScreenwall(port, { knowsVersions: false })
+
+    const started = await runScreenwall(['--no-open'], port, 'once its tabs are closed')
+
+    expect(started.output).toContain(`Screenwall is running at http://localhost:${port + 1}/`)
+    expect(started.output).toContain(`The Screenwall at http://localhost:${port} runs older code`)
+  })
 })
+
+// A Screenwall running older code, which makes way when asked. One from before versions names none and doesn't know
+// how to make way.
+async function startOlderScreenwall(port: number, { knowsVersions }: { knowsVersions: boolean }): Promise<void> {
+  const olderScreenwall = http.createServer((request, response) => {
+    const route = `${request.method} ${request.url}`
+    if (route === 'GET /_screenwall/api/hello') {
+      const hello = knowsVersions ? { app: 'screenwall', version: 'older' } : { app: 'screenwall' }
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(hello))
+    } else if (route === 'POST /_screenwall/api/stop' && knowsVersions) {
+      response.writeHead(204).end(() => {
+        olderScreenwall.close()
+        olderScreenwall.closeAllConnections()
+      })
+    } else {
+      response.writeHead(404).end()
+    }
+  })
+  otherServers.push(olderScreenwall)
+  await new Promise<void>((resolve) => olderScreenwall.listen(port, '127.0.0.1', resolve))
+}
 
 describe('screenwall comments', () => {
   it('lists comments in the folder it runs in, without starting Screenwall', async () => {

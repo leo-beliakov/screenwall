@@ -48,8 +48,9 @@ options are groups, as in the guide's example.
 From the repo's root, run `screenwall . --no-open` in the background. It prints the project's address, such as
 `http://localhost:4100/leo-applock-android`; a page's address adds its folder name without the number, such as
 `/current`. If Screenwall is already running, for example from the Mac app, the command opens the project there,
-prints the address and exits. Open the address within 2 minutes: Screenwall stops by itself once no tab has it open,
-so run the command again before each later look.
+prints the address and exits. If that one runs older code, the command takes its place, and its tabs reload. Open the
+address within 2 minutes: Screenwall stops by itself once no tab has it open, so run the command again before each
+later look.
 
 Open the address in a browser you can drive. Done when each picture you drew shows on its page, in its row and order,
 under the label you meant and at the same scale as the rest, and nothing shows at the bottom as loose or skipped.

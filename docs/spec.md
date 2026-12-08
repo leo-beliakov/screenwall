@@ -31,7 +31,8 @@ part of this spec.
 - `--no-open` starts it without opening a tab and prints the address instead. Agents use this and open the address in
   their own browser.
 - If Screenwall is already running, the command opens the project in the running one instead of starting a second
-  copy.
+  copy. If that one runs older code, from before Screenwall was updated or built again, the command takes its place
+  on its port, and its open tabs reload into the new one.
 - It stops by itself a few seconds after its last tab closes, so it never runs forgotten, on old code. A reload or a
   tab in the background keeps it running. If no tab opens it within 2 minutes, as after `--no-open`, it stops too.
   Ctrl+C in that terminal stops it at once.
@@ -376,7 +377,15 @@ you ask it to, like "address the Screenwall comments".
   background tab to once a minute, put it to sleep, or close it without a goodbye. A new Screenwall waits 2 minutes
   for its first tab, and the command restarts that wait when it reuses a running one. The waits stand still while the
   Mac sleeps. `npm run dev` never stops by itself. The rules are in `src/server/openTabs.ts`, covered by tests.
-- **Port:** 4100. If another Screenwall is already there, reuse it; if something else is, take the next free port.
+- **Port:** 4100. If a Screenwall running this code is already there, reuse it; if one running other code is, take
+  its place there; if something else is, take the next free port.
+- **Updates:** a running Screenwall hands out the page it read as it started, never one built since, so its page
+  always fits its server. Its version is a fingerprint of its server's code and of that page, named in the page and in
+  every answer's `X-Screenwall-Version` header. The command compares it with its own and asks a Screenwall running
+  other code to make way (`POST /_screenwall/api/stop`, which only a Screenwall the command started agrees to), then
+  starts on the port it frees. That Screenwall's tabs reconnect, see another version answer, and reload. One from
+  before versions can't be asked: it runs on until its tabs close, the command takes the next free port and says so.
+  The rules are in `src/server/codeVersion.ts` and `bin/screenwall.ts`, covered by tests.
 - **Installing:** `package.json` lists `bin/screenwall.ts` as the `screenwall` command; `npm link` in this repo makes
   it work in any folder.
 - **Mac app:** `mac/make-app.sh` compiles `mac/Screenwall.applescript` into an app that stays open, with

@@ -1,8 +1,10 @@
 import type { CommentMessage, CommentSpot, CommentTarget, ShownComment } from '../server/comments.ts'
 import type { Group, Page, Picture } from '../server/readFolder.ts'
 import type { ProjectData, RecentProjectSummary, StartScreenData } from '../server/server.ts'
+import { VERSION_HEADER, VERSION_META_NAME } from '../server/versionTags.ts'
 
 // Talking to Screenwall's server. Its routes all start with /_screenwall/, so no project name clashes with them.
+// Once another Screenwall answers, one that replaced the Screenwall that handed out this page, the page reloads.
 
 export type { Group, Page, Picture, ProjectData, RecentProjectSummary, StartScreenData }
 export type { CommentMessage, CommentSpot, CommentTarget, ShownComment }
@@ -136,8 +138,22 @@ async function requestJson<T>(address: string, { method = 'GET', body, keepalive
     body: body === undefined ? undefined : JSON.stringify(body),
     keepalive,
   })
+  if (isAnsweredByAnotherScreenwall(response)) return reloadFromTheAnsweringScreenwall()
   if (response.status === 204) return undefined as T
   const answer = await response.json().catch(() => ({}))
   if (!response.ok) throw new ApiError(response.status, answer.error ?? `Screenwall answered ${response.status}.`)
   return answer as T
+}
+
+// The page names the version of the Screenwall that handed it out. In development it names none, so it never reloads.
+function isAnsweredByAnotherScreenwall(response: Response): boolean {
+  const answeringVersion = response.headers.get(VERSION_HEADER)
+  const pageVersion = document.querySelector<HTMLMetaElement>(`meta[name="${VERSION_META_NAME}"]`)?.content
+  return pageVersion !== undefined && answeringVersion !== null && answeringVersion !== pageVersion
+}
+
+// The answer is left unread, since it may not fit this page, which is going away.
+function reloadFromTheAnsweringScreenwall(): Promise<never> {
+  window.location.reload()
+  return new Promise(() => {})
 }

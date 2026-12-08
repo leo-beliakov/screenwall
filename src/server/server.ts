@@ -1,4 +1,4 @@
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import http from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { readBuiltPage, screenwallVersion } from './codeVersion.ts'
+import type { BuiltPage } from './codeVersion.ts'
 import {
   CommentError,
   commentsPageSlugFor,
@@ -31,12 +33,14 @@ import { isInsideFolder, isNoteFileName, isPictureFileName, readPicturesFolder }
 import type { Page } from './readFolder.ts'
 import { createSettingsStore, defaultSettingsFilePath } from './settings.ts'
 import type { RecentProject } from './settings.ts'
+import { VERSION_HEADER, VERSION_META_NAME } from './versionTags.ts'
 import { watchCommentsFolder, watchProjectFolder } from './watch.ts'
 import type { FolderWatcher } from './watch.ts'
 
 // Screenwall's server, built on Node's own modules only. It hands out the page, project data, and pictures and notes
 // from opened pictures folders, keeps the comments you write, and tells open pages when pictures or comments change.
-// Started by the command, it stops by itself once no tab has it open.
+// The page is the one built when it started, so it always fits this server. Started by the command, it stops by
+// itself once no tab has it open, or when a Screenwall on newer code asks it to make way.
 
 /** What the start screen shows. */
 export type StartScreenData = { recentProjects: RecentProjectSummary[]; canPickFolder: boolean }
@@ -74,6 +78,8 @@ export type ScreenwallOptions = {
   guideFile: string
   /** Called once no tab has had Screenwall open for a little while. Without it, Screenwall runs until it's closed. */
   onNoTabOpen?: () => void
+  /** Called, after answering, when a Screenwall on newer code asks this one to make way. Without it, it refuses. */
+  onStopAsked?: () => void
   tabWaits?: TabWaits
 }
 
@@ -81,6 +87,8 @@ export type ScreenwallOptions = {
 export type Screenwall = {
   handleRequest(request: IncomingMessage, response: ServerResponse, next?: () => void): void
   openFolder(folder: string): Promise<RecentProject>
+  /** The fingerprint of the code it runs and the page it hands out. */
+  version: string
   close(): void
 }
 
@@ -143,7 +151,11 @@ export function defaultScreenwallOptions(): ScreenwallOptions {
 export async function startScreenwallServer(options: ScreenwallOptions, port: number): Promise<RunningScreenwall> {
   const screenwall = createScreenwall(options)
   const server = http.createServer((request, response) => screenwall.handleRequest(request, response))
-  await listenOnLoopback(server, port)
+  // A Screenwall that couldn't listen must not wait for tabs, or it would stop the process once it gave up on them.
+  await listenOnLoopback(server, port).catch((error) => {
+    screenwall.close()
+    throw error
+  })
   const close = () => {
     screenwall.close()
     server.close()
@@ -156,6 +168,10 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
   const settings = createSettingsStore(options.settingsFile)
   const liveProjects = new Map<string, LiveProject>()
   const openTabs = options.onNoTabOpen ? watchOpenTabs(options.onNoTabOpen, options.tabWaits) : null
+  const pageAsBuilt = readBuiltPage(options.pageFolder)
+  const version = screenwallVersion(pageAsBuilt)
+  const page = pageAsBuilt && { html: htmlNamingVersion(pageAsBuilt.html, version), assets: pageAsBuilt.assets }
+  const pageEtag = `"${version}"`
   let openFolderPicker: Promise<string | null> | null = null
 
   return {
@@ -163,6 +179,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
       routeRequest(request, response, next).catch((error) => answerWithError(request, response, error))
     },
     openFolder,
+    version,
     close() {
       stopAllLiveProjects()
       openTabs?.stopWatching()
@@ -170,6 +187,7 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
   }
 
   async function routeRequest(request: IncomingMessage, response: ServerResponse, next?: () => void): Promise<void> {
+    response.setHeader(VERSION_HEADER, version)
     if (!isAddressedToThisComputer(request)) throw new RequestError(403, 'Screenwall only answers requests to localhost.')
     if (hasDotSegments(request.url ?? '/')) throw new RequestError(400, 'Addresses can’t contain “.” or “..”.')
     const url = new URL(request.url ?? '/', 'http://localhost')
@@ -187,7 +205,8 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     if (changesSomething) checkRequestComesFromThisComputer(request)
     const [route, slug, action, ...rest] = url.pathname.slice(API_PREFIX.length).split('/').map(decodePathSegment)
 
-    if (route === 'hello' && method === 'GET') return sendJson(response, { app: 'screenwall' })
+    if (route === 'hello' && method === 'GET') return sendJson(response, { app: 'screenwall', version })
+    if (route === 'stop' && method === 'POST') return stopToMakeWay(response)
     if (route === 'start' && method === 'GET') return sendJson(response, await readStartScreenData())
     if (route === 'open' && method === 'POST') return sendJson(response, await openFolderFromRequest(request))
     if (route === 'pick-folder' && method === 'POST') return sendJson(response, await pickAndOpenFolder())
@@ -198,6 +217,15 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     }
     if (route === 'projects' && slug) return answerProjectRequest(request, response, slug, [action, ...rest], method)
     throw new RequestError(404, 'Not found.')
+  }
+
+  // The command asks this when it finds this Screenwall running other code. It stops once the answer is out, which
+  // frees the port for the command's own, and its tabs reconnect to that one.
+  function stopToMakeWay(response: ServerResponse): void {
+    const onStopAsked = options.onStopAsked
+    if (!onStopAsked) throw new RequestError(404, 'Not found.')
+    response.on('finish', onStopAsked)
+    sendNoContent(response)
   }
 
   // POST tabs          a tab is on its way: the command sends this as it opens one
@@ -499,27 +527,29 @@ export function createScreenwall(options: ScreenwallOptions): Screenwall {
     await sendFile(request, response, copyFile, 'public, max-age=31536000, immutable')
   }
 
-  async function servePageAsset(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+  // Assets are only ever the ones read as Screenwall started, so nothing outside them can be asked for.
+  function servePageAsset(request: IncomingMessage, response: ServerResponse, url: URL): void {
     checkMethodReadsOnly(request)
-    const pageFolder = builtPageFolder()
+    const builtPage = pageOrNotBuilt()
     const fileNames = decodeFileNames(url.pathname.slice(ASSETS_PREFIX.length).split('/'))
-    if (!fileNames) throw new RequestError(404, 'Not found.')
-    // The names can't hold ".." or slashes, so this stays inside the assets folder.
-    const assetPath = path.join(pageFolder, 'assets', ...fileNames)
-    await sendFile(request, response, assetPath, 'public, max-age=31536000, immutable')
+    const assetName = fileNames?.join('/') ?? ''
+    const asset = builtPage.assets.get(assetName)
+    if (!asset) throw new RequestError(404, 'Not found.')
+    const file = { name: assetName, content: asset }
+    sendFileFromMemory(request, response, file, 'public, max-age=31536000, immutable', pageEtag)
   }
 
-  async function servePage(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+  function servePage(request: IncomingMessage, response: ServerResponse, url: URL): void {
     checkMethodReadsOnly(request)
     if (url.pathname.startsWith(ROUTE_PREFIX)) throw new RequestError(404, 'Not found.')
-    await sendFile(request, response, path.join(builtPageFolder(), 'index.html'), 'no-cache')
+    const builtPage = pageOrNotBuilt()
+    sendFileFromMemory(request, response, { name: 'index.html', content: builtPage.html }, 'no-cache', pageEtag)
   }
 
-  function builtPageFolder(): string {
-    const pageFolder = options.pageFolder
-    const isBuilt = pageFolder !== null && existsSync(path.join(pageFolder, 'index.html'))
-    if (!isBuilt) throw new RequestError(503, `Screenwall’s page isn’t built yet. Run "npm run build" in ${REPO_FOLDER}.`)
-    return pageFolder
+  function pageOrNotBuilt(): BuiltPage {
+    if (page) return page
+    const howToBuild = `Run "npm run build" in ${REPO_FOLDER}, then start Screenwall again.`
+    throw new RequestError(503, `Screenwall’s page wasn’t built when it started. ${howToBuild}`)
   }
 }
 
@@ -646,6 +676,31 @@ async function sendFile(
     return
   }
   await pipeline(createReadStream(filePath), response).catch(() => response.destroy())
+}
+
+// The page and its assets come from memory, as read when Screenwall started. Their ETag is Screenwall's version, which
+// changes whenever they do.
+function sendFileFromMemory(
+  request: IncomingMessage,
+  response: ServerResponse,
+  file: { name: string; content: Buffer },
+  cacheControl: string,
+  etag: string,
+): void {
+  const headers = { 'Cache-Control': cacheControl, ETag: etag, 'X-Content-Type-Options': 'nosniff' }
+  if (request.headers['if-none-match'] === etag) {
+    response.writeHead(304, headers).end()
+    return
+  }
+  const contentType = CONTENT_TYPES[path.extname(file.name).toLowerCase()] ?? 'application/octet-stream'
+  response.writeHead(200, { ...headers, 'Content-Type': contentType, 'Content-Length': file.content.length })
+  response.end(request.method === 'HEAD' ? undefined : file.content)
+}
+
+// The page reads from this which Screenwall handed it out, and reloads once another one answers it.
+function htmlNamingVersion(html: Buffer, version: string): Buffer {
+  const versionTag = `<meta name="${VERSION_META_NAME}" content="${version}" />`
+  return Buffer.from(html.toString('utf8').replace('</head>', `  ${versionTag}\n  </head>`))
 }
 
 function sendJson(response: ServerResponse, value: unknown): void {

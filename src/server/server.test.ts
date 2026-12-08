@@ -1,4 +1,4 @@
-import { symlinkSync, writeFileSync } from 'node:fs'
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import type { OutgoingHttpHeaders } from 'node:http'
 import net from 'node:net'
@@ -8,8 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commentToken, createCommentStore } from './comments.ts'
 import type { ShownComment } from './comments.ts'
 import { startScreenwallServer } from './server.ts'
-import type { ProjectData, RunningScreenwall } from './server.ts'
-import { makeTempFolder, pngHeader, removeTempFolder } from './testFolders.ts'
+import type { ProjectData, RunningScreenwall, ScreenwallOptions } from './server.ts'
+import { addToFolder, makeTempFolder, pngHeader, removeTempFolder } from './testFolders.ts'
 
 const SECRET = 'TOP SECRET CONTENT'
 
@@ -20,7 +20,7 @@ let outsideFolder: string
 let slug: string
 
 beforeAll(async () => {
-  workFolder = makeTempFolder({ 'page/index.html': '<!doctype html><title>Screenwall</title>' })
+  workFolder = makeTempFolder({ 'page/index.html': pageLoading('index.js'), 'page/assets/index.js': 'the page' })
   outsideFolder = makeTempFolder({ 'secret.png': SECRET, 'secret.txt': SECRET, 'note.md': SECRET })
   repoFolder = makeTempFolder({
     'logo.png': SECRET,
@@ -71,6 +71,20 @@ function sendRawRequest(rawPath: string, headers: OutgoingHttpHeaders = {}, meth
     request.on('error', reject)
     request.end()
   })
+}
+
+// A built page's HTML, the way Vite writes it: it names the asset that holds its code.
+function pageLoading(assetName: string): string {
+  const script = `<script type="module" src="/_screenwall/assets/${assetName}"></script>`
+  return `<!doctype html><html><head><title>Screenwall</title>${script}</head><body></body></html>`
+}
+
+function optionsWithPageIn(pageFolder: string): ScreenwallOptions {
+  return {
+    settingsFile: path.join(workFolder, 'settings.json'),
+    pageFolder,
+    guideFile: path.join(workFolder, 'guide.md'),
+  }
 }
 
 function fileAddress(...names: string[]): string {
@@ -197,6 +211,57 @@ describe('which files Screenwall hands out', () => {
     expect(response.status).toBe(200)
     removeTempFolder(realPictures)
     removeTempFolder(linkedRepo)
+  })
+})
+
+describe('the page Screenwall started with', () => {
+  it('keeps handing out the page it read as it started, after the page is built again', async () => {
+    const pageFolder = makeTempFolder({ 'index.html': pageLoading('first.js'), 'assets/first.js': 'first build' })
+    const started = await startScreenwallServer(optionsWithPageIn(pageFolder), 0)
+    const address = `http://127.0.0.1:${started.port}`
+
+    try {
+      rmSync(path.join(pageFolder, 'assets'), { recursive: true })
+      addToFolder(pageFolder, { 'index.html': pageLoading('second.js'), 'assets/second.js': 'second build' })
+      const page = await fetch(`${address}/android`)
+      const firstAsset = await fetch(`${address}/_screenwall/assets/first.js`)
+      const secondAsset = await fetch(`${address}/_screenwall/assets/second.js`)
+
+      expect(await page.text()).toContain('first.js')
+      expect(await firstAsset.text()).toBe('first build')
+      expect(secondAsset.status).toBe(404)
+    } finally {
+      started.close()
+      removeTempFolder(pageFolder)
+    }
+  })
+
+  it('names its version in the page it hands out and in every answer', async () => {
+    const address = `http://127.0.0.1:${running.port}`
+    const version = running.screenwall.version
+
+    const page = await fetch(`${address}/`)
+    const hello = await fetch(`${address}/_screenwall/api/hello`)
+    const unchangedPage = await fetch(`${address}/`, { headers: { 'If-None-Match': `"${version}"` } })
+
+    expect(version).toMatch(/^[0-9a-f]{12}$/)
+    expect(await page.text()).toContain(`<meta name="screenwall-version" content="${version}" />`)
+    expect(await hello.json()).toEqual({ app: 'screenwall', version })
+    expect([page, hello].map((answer) => answer.headers.get('X-Screenwall-Version'))).toEqual([version, version])
+    expect(unchangedPage.status).toBe(304)
+  })
+
+  it('says how to build its page when there was none as it started', async () => {
+    const started = await startScreenwallServer(optionsWithPageIn(path.join(workFolder, 'no-page')), 0)
+
+    try {
+      const page = await fetch(`http://127.0.0.1:${started.port}/`)
+
+      expect(page.status).toBe(503)
+      expect(await page.text()).toContain('npm run build')
+    } finally {
+      started.close()
+    }
   })
 })
 
@@ -403,6 +468,56 @@ describe('stopping once no tab is open', () => {
     } finally {
       stopping.close()
     }
+  })
+
+  it('leaves nothing waiting for tabs when its port is taken, which would stop the Screenwall that did start', async () => {
+    let noTabOpenCalls = 0
+    const tabWaits = { afterLastTabClosedMs: 20, quietTabMs: 20, firstTabMs: 20 }
+    const pageFolder = path.join(workFolder, 'page')
+    const options = { ...optionsWithPageIn(pageFolder), onNoTabOpen: () => noTabOpenCalls++, tabWaits }
+
+    const startOnTakenPort = startScreenwallServer(options, running.port)
+
+    await expect(startOnTakenPort).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(noTabOpenCalls).toBe(0)
+  })
+})
+
+describe('making way for a Screenwall on newer code', () => {
+  function askToStop(port: number, origin?: string): Promise<Response> {
+    const headers: Record<string, string> = origin ? { Origin: origin } : {}
+    return fetch(`http://127.0.0.1:${port}/_screenwall/api/stop`, { method: 'POST', headers })
+  }
+
+  it('stops once it has answered, when it was started to, and only for programs on this computer', async () => {
+    let stopAskedCount = 0
+    let markStopAsked = () => {}
+    const stopAsked = new Promise<void>((resolve) => (markStopAsked = resolve))
+    const onStopAsked = () => {
+      stopAskedCount++
+      markStopAsked()
+    }
+    const options = { ...optionsWithPageIn(path.join(workFolder, 'page')), onStopAsked }
+    const willing = await startScreenwallServer(options, 0)
+
+    try {
+      const fromAnotherSite = await askToStop(willing.port, 'https://evil.example')
+      const fromAProgram = await askToStop(willing.port)
+      await stopAsked
+
+      expect(fromAnotherSite.status).toBe(403)
+      expect(fromAProgram.status).toBe(204)
+      expect(stopAskedCount).toBe(1)
+    } finally {
+      willing.close()
+    }
+  })
+
+  it('refuses when it wasn’t started to, as in development', async () => {
+    const response = await askToStop(running.port)
+
+    expect(response.status).toBe(404)
   })
 })
 
