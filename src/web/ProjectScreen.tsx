@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { MAX_PICTURE_SIZE, MIN_PICTURE_SIZE } from '../server/pictureSizeRange.ts'
 import { ApiError, loadProject, projectChangesAddress, recordProjectOpened, saveFoldedPage } from './api.ts'
 import type { Page, ProjectData, ShownComment } from './api.ts'
-import { CommentCount, ResolvedNote } from './Comments.tsx'
+import { ResolvedNote } from './CommentCard.tsx'
+import { CommentCount } from './CommentPins.tsx'
 import { CommentsContext, useCommentsOnScreenState } from './commentsOnScreen.ts'
 import {
   addressOfComment,
@@ -12,10 +14,11 @@ import {
 } from './commentsOnWall.ts'
 import { CommentsCorner, CommentsPanel } from './CommentsPanel.tsx'
 import { EmptyProject } from './EmptyProject.tsx'
+import { ChevronDownIcon } from './icons.tsx'
 import { LargeView } from './LargeView.tsx'
 import { Link } from './Link.tsx'
 import { PageCanvas } from './PageCanvas.tsx'
-import { MAX_SIZE, MIN_SIZE, usePictureSize, usePinch, useZoomAnchor } from './pictureSize.ts'
+import { usePictureSize, usePinch, useZoomAnchor } from './pictureSize.ts'
 import { ProjectMenu } from './ProjectMenu.tsx'
 import { addressOf, navigate } from './router.ts'
 import type { ProjectRoute } from './router.ts'
@@ -31,9 +34,6 @@ type LiveProject = LoadedProject & { reloadProject: () => Promise<void> }
 
 /** Which pages have their sub-pages folded away in the sidebar, and a way to fold or unfold one. */
 type PageFolds = { foldedPages: string[]; setPageFolded(pageSlug: string, folded: boolean): void }
-
-/** The folds last made on this screen, and in which project. */
-type FoldsChoice = { projectSlug: string; foldedPages: string[] }
 
 const CANT_REACH_SCREENWALL = 'Can’t reach Screenwall. Is it still running?'
 
@@ -253,7 +253,7 @@ function PageWithSubPages(props: {
           title={foldAction}
           onClick={() => setFolded(!isFolded)}
         >
-          <FoldArrowIcon />
+          <ChevronDownIcon />
         </button>
       </div>
       {!isFolded && (
@@ -283,16 +283,13 @@ function PageLink(props: { project: ProjectData; page: Page; isCurrent: boolean;
   )
 }
 
-// A fold made here shows at once and is saved in the background; until then, and in another project, the saved
-// folds hold.
+// A fold made here shows at once and is saved in the background; until then, the saved folds hold.
 function usePageFolds(project: ProjectData): PageFolds {
-  const [choice, setChoice] = useState<FoldsChoice | null>(null)
-  const isChoiceForThisProject = choice?.projectSlug === project.slug
-  const foldedPages = isChoiceForThisProject ? choice.foldedPages : project.foldedPages
+  const [foldsMadeHere, setFoldsMadeHere] = useState<string[] | null>(null)
+  const foldedPages = foldsMadeHere ?? project.foldedPages
   const setPageFolded = (pageSlug: string, folded: boolean) => {
     const otherFoldedPages = foldedPages.filter((foldedPage) => foldedPage !== pageSlug)
-    const newFoldedPages = folded ? [...otherFoldedPages, pageSlug] : otherFoldedPages
-    setChoice({ projectSlug: project.slug, foldedPages: newFoldedPages })
+    setFoldsMadeHere(folded ? [...otherFoldedPages, pageSlug] : otherFoldedPages)
     saveFoldedPage(project.slug, pageSlug, folded).catch(() => {})
   }
   return { foldedPages, setPageFolded }
@@ -308,8 +305,8 @@ function SizeSlider({ size, onChange }: { size: number; onChange: (size: number)
       </span>
       <input
         type="range"
-        min={MIN_SIZE}
-        max={MAX_SIZE}
+        min={MIN_PICTURE_SIZE}
+        max={MAX_PICTURE_SIZE}
         step={1}
         value={percent}
         onChange={(event) => onChange(Number(event.target.value))}
@@ -348,12 +345,4 @@ function useDocumentTitle(title: string): void {
   useEffect(() => {
     document.title = title
   }, [title])
-}
-
-function FoldArrowIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
 }

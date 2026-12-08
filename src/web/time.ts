@@ -1,3 +1,5 @@
+import { countOf } from './words.ts'
+
 // "Made 5 minutes ago": how long ago something happened. Plain TypeScript, so the `screenwall` command can use it too.
 
 const MINUTE = 60_000
@@ -23,7 +25,7 @@ export function formatTimeAgo(time: number, now: number): string {
 }
 
 function countAgo(count: number, unit: string): string {
-  return `${count} ${unit}${count === 1 ? '' : 's'} ago`
+  return `${countOf(count, unit)} ago`
 }
 
 function calendarDaysBetween(earlier: number, later: number): number {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { loadStartScreen, pickFolder } from './api.ts'
 import type { ProjectData, RecentProjectSummary, StartScreenData } from './api.ts'
+import { ChevronDownIcon } from './icons.tsx'
 import { Link } from './Link.tsx'
 import { addressOf, navigate } from './router.ts'
 
@@ -42,7 +43,7 @@ export function ProjectMenu({ project }: { project: ProjectData }) {
         onKeyDown={openMenuWithArrowKey}
       >
         <span>{project.name}</span>
-        <ChevronIcon />
+        <ChevronDownIcon className="project-menu-chevron" />
       </button>
       {isOpen && <MenuItems currentSlug={project.slug} startScreen={startScreen} onClose={closeMenu} />}
     </div>
@@ -165,14 +166,6 @@ function useCloseOnClickOutside(ref: RefObject<HTMLElement | null>, isOpen: bool
     document.addEventListener('mousedown', closeIfOutside)
     return () => document.removeEventListener('mousedown', closeIfOutside)
   }, [ref, isOpen, setOpen])
-}
-
-function ChevronIcon() {
-  return (
-    <svg className="project-menu-chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
 }
 
 // Every item has one, so the names line up; only the open project's shows.

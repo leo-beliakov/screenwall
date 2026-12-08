@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { MAX_PICTURE_SIZE, MIN_PICTURE_SIZE } from '../server/pictureSizeRange.ts'
 import { savePictureSize } from './api.ts'
 
 // The size slider: one scale for every picture, so their sizes stay true to each other. Pinching on the trackpad
 // moves it instead of zooming the browser page, and the point under your fingers stays where it is.
 
-export const MIN_SIZE = 5
-export const MAX_SIZE = 100
 const SAVE_DELAY_MS = 400
 const PINCH_SPEED = 0.01
 const LARGEST_PINCH_STEP = 25
@@ -51,7 +50,7 @@ export function usePictureSize(projectSlug: string, savedSize: number): [number,
   }, [saveSizeIfChanged])
 
   const changeSize = useCallback((change: (size: number) => number) => {
-    setSize((previous) => Math.min(MAX_SIZE, Math.max(MIN_SIZE, change(previous))))
+    setSize((previous) => Math.min(MAX_PICTURE_SIZE, Math.max(MIN_PICTURE_SIZE, change(previous))))
   }, [])
   return [size, changeSize]
 }

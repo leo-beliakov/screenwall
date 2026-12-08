@@ -31,10 +31,7 @@ export type CommentsOnScreen = {
 }
 
 /** The comment resolved last on this screen, and when, so resolving one again shows its note afresh. */
-export type JustResolved = { projectSlug: string; commentId: string; resolvedAt: number }
-
-/** Whether comments were last turned off or on on this screen, and in which project. */
-type CommentsChoice = { projectSlug: string; hidden: boolean }
+export type JustResolved = { commentId: string; resolvedAt: number }
 
 export const CommentsContext = createContext<CommentsOnScreen | null>(null)
 
@@ -44,25 +41,25 @@ export function useCommentsOnScreen(): CommentsOnScreen {
   return commentsOnScreen
 }
 
-/** Makes the shared comment state for a project's screen; the open comment comes from the address. */
+/**
+ * Makes the shared comment state for a project's screen; the open comment comes from the address. The screen starts
+ * afresh in each project, so none of this carries over from another one.
+ */
 export function useCommentsOnScreenState(
   project: ProjectData,
   openCommentId: string | null,
   reloadProject: () => Promise<void>,
 ): CommentsOnScreen {
-  // A choice made here shows at once; until then, and in another project, the saved one holds.
-  const [choice, setChoice] = useState<CommentsChoice | null>(null)
-  const isChoiceForThisProject = choice?.projectSlug === project.slug
-  const commentsHidden = isChoiceForThisProject ? choice.hidden : project.commentsHidden
-  // A comment resolved in another project has no note here.
-  const [lastResolved, setLastResolved] = useState<JustResolved | null>(null)
-  const justResolved = lastResolved?.projectSlug === project.slug ? lastResolved : null
+  // A choice made here shows at once; until then, the saved one holds.
+  const [commentsHiddenHere, setCommentsHiddenHere] = useState<boolean | null>(null)
+  const commentsHidden = commentsHiddenHere ?? project.commentsHidden
+  const [justResolved, setJustResolved] = useState<JustResolved | null>(null)
   const [showsResolved, setShowsResolved] = useState(false)
   const commentToCenterOn = useRef<string | null>(null)
 
   const setCommentsHidden = useCallback(
     (hidden: boolean) => {
-      setChoice({ projectSlug: project.slug, hidden })
+      setCommentsHiddenHere(hidden)
       saveCommentsHidden(project.slug, hidden).catch(() => {})
     },
     [project.slug],
@@ -94,7 +91,7 @@ export function useCommentsOnScreenState(
     async (commentId: string) => {
       await setCommentDone(project.slug, commentId, true)
       await reloadProject()
-      setLastResolved({ projectSlug: project.slug, commentId, resolvedAt: Date.now() })
+      setJustResolved({ commentId, resolvedAt: Date.now() })
     },
     [project.slug, reloadProject],
   )
@@ -107,7 +104,7 @@ export function useCommentsOnScreenState(
     [project.slug, reloadProject],
   )
 
-  const forgetJustResolved = useCallback(() => setLastResolved(null), [])
+  const forgetJustResolved = useCallback(() => setJustResolved(null), [])
 
   return useMemo(
     () => ({

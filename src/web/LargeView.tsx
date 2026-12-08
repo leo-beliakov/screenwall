@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { pictureFileAddress, startComment } from './api.ts'
-import type { CommentSpot, Group, Page, Picture, ProjectData } from './api.ts'
-import {
-  CommentCard,
-  CommentIcon,
-  FloatingCard,
-  isTypingIn,
-  NewCommentCard,
-  PicturePins,
-  pinSelector,
-} from './Comments.tsx'
+import type { CommentSpot, Page, Picture, ProjectData } from './api.ts'
+import { CommentCard, NewCommentCard } from './CommentCard.tsx'
+import { PicturePins, pinSelector } from './CommentPins.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { commentsOnPicture, commentsWithPins } from './commentsOnWall.ts'
 import { CommentsToggle } from './CommentsPanel.tsx'
 import { useCopyButton } from './copyText.ts'
+import { FloatingCard } from './FloatingCard.tsx'
+import { CommentIcon } from './icons.tsx'
+import { useKeys } from './keys.ts'
 import { playClosing, playOpening, playStep } from './largeViewMotion.ts'
 import { keepWithinLimits, openingScale, zoomLimits } from './largeViewSize.ts'
 import type { Size, ZoomLimits } from './largeViewSize.ts'
 import { findPictureTile, pictureAddress } from './PageCanvas.tsx'
+import { picturesInReadingOrder, sizeOfPicture } from './pictures.ts'
+import type { PlacedPicture } from './pictures.ts'
 import { usePinch } from './pictureSize.ts'
 import { addressOf, historyState, navigate } from './router.ts'
 import { parentOf } from './subPages.ts'
@@ -28,9 +26,6 @@ import { parentOf } from './subPages.ts'
 // out of its tile as it opens and shrinks back into it as it closes, so it never looks like a page of its own. Close,
 // a click anywhere but the picture, and Esc close it; the side buttons and the arrow keys step through the page in
 // reading order. Comment, or C, starts a comment: click its spot, then type it. Its pin stays on that spot.
-
-/** A picture on a page, with the group it's in (null for a loose picture). */
-export type PlacedPicture = { picture: Picture; group: Group | null }
 
 /** The scale pinching last left a picture at. It holds for that picture only, so the next one opens at its own. */
 type PinchedZoom = { picturePath: string; scale: number }
@@ -50,13 +45,6 @@ type NewPictureComment = {
 }
 
 const NO_ZOOM: ZoomLimits = { smallest: 1, largest: 1 }
-
-/** Every picture on a page in reading order: along each row, then on to the next group, then the loose pictures. */
-export function picturesInReadingOrder(page: Page): PlacedPicture[] {
-  const groupedPictures = page.groups.flatMap((group) => group.pictures.map((picture) => ({ picture, group })))
-  const loosePictures = page.loosePictures.map((picture) => ({ picture, group: null }))
-  return [...groupedPictures, ...loosePictures]
-}
 
 export function LargeView(props: {
   project: ProjectData
@@ -297,7 +285,7 @@ function ZoomablePicture(props: {
   const [pinchedZoom, setPinchedZoom] = useState<PinchedZoom | null>(null)
   const projectPictureSizes = useMemo(() => sizesOfPicturesIn(project), [project])
 
-  const ownSize = sizeOf(picture)
+  const ownSize = sizeOfPicture(picture)
   const canBeSized = ownSize !== null && room !== null
   const opening = canBeSized ? openingScale(ownSize, room, projectPictureSizes) : 1
   const limits = canBeSized ? zoomLimits(ownSize, room, opening) : NO_ZOOM
@@ -374,14 +362,9 @@ function markWhetherScrolledDown(stage: HTMLElement): void {
   stage.toggleAttribute('data-scrolled-down', stage.scrollTop > 0)
 }
 
-function sizeOf(picture: Picture): Size | null {
-  const isSizeKnown = picture.width !== null && picture.height !== null
-  return isSizeKnown ? { width: picture.width as number, height: picture.height as number } : null
-}
-
 function sizesOfPicturesIn(project: ProjectData): Size[] {
   const pictures = project.pages.flatMap(picturesInReadingOrder).map(({ picture }) => picture)
-  return pictures.map(sizeOf).filter((size) => size !== null)
+  return pictures.map(sizeOfPicture).filter((size) => size !== null)
 }
 
 function StepButton({ direction, onClick }: { direction: 'previous' | 'next'; onClick: () => void }) {
@@ -510,22 +493,6 @@ function usePointKeptInPlace(
 function shareWithin(distance: number, length: number): number {
   if (length <= 0) return 0
   return Math.min(1, Math.max(0, distance / length))
-}
-
-function useKeys(actions: Record<string, () => void>): void {
-  const latestActions = useRef(actions)
-  latestActions.current = actions
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      const action = latestActions.current[event.key]
-      const hasModifier = event.metaKey || event.ctrlKey || event.altKey
-      if (!action || hasModifier || isTypingIn(event.target)) return
-      event.preventDefault()
-      action()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 }
 
 // Loading the neighbours ahead of time makes stepping instant.

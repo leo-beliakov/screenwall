@@ -19,8 +19,12 @@ export function projectNameFor(openedFolder: string): string {
 
 /** The folder a project is named after: the opened folder, or its parent if it's a `screenwall` folder itself. */
 export function appFolderFor(openedFolder: string): string {
-  const isPicturesFolderItself = path.basename(openedFolder).toLowerCase() === PICTURES_FOLDER_NAME
-  return isPicturesFolderItself ? path.dirname(openedFolder) : openedFolder
+  return isPicturesFolderItself(openedFolder) ? path.dirname(openedFolder) : openedFolder
+}
+
+/** True for a `screenwall` folder, whatever the case of its name. */
+export function isPicturesFolderItself(folder: string): boolean {
+  return path.basename(folder).toLowerCase() === PICTURES_FOLDER_NAME
 }
 
 /** What "Copy path" puts before a picture's path: "screenwall/" from the opened folder, or the full path. */

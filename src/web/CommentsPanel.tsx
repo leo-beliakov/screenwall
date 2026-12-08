@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { clearDoneComments } from './api.ts'
 import type { Page, ProjectData, ShownComment } from './api.ts'
-import { CommentCard, CommentCount, CommentIcon, isTypingIn, PinIcon, pinLookOf, useAction } from './Comments.tsx'
+import { CommentCard } from './CommentCard.tsx'
+import { CommentCount, PinIcon, pinLookOf } from './CommentPins.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import {
   commentsAnywhereOnPage,
@@ -13,11 +14,16 @@ import {
   labelsOfTarget,
 } from './commentsOnWall.ts'
 import type { OpenCommentCount } from './commentsOnWall.ts'
+import { useDismissal } from './FloatingCard.tsx'
+import { CommentIcon } from './icons.tsx'
+import { useKeys } from './keys.ts'
 import { Link } from './Link.tsx'
 import { addressOf } from './router.ts'
 import { fullLabelOf } from './subPages.ts'
 import { formatTimeAgo } from './time.ts'
+import { useAction } from './useAction.ts'
 import { useNow } from './useNow.ts'
+import { countOf } from './words.ts'
 
 // The open page's comments: the Comments button in the window's top right corner, which shows and hides them, and the
 // panel beside the page that lists them. A comment's card opens at its pin; one with no pin on the wall unfolds in the
@@ -89,8 +95,17 @@ export function CommentsPanel(props: { project: ProjectData; page: Page; isPictu
     else commentsOnScreen.openCommentHere(comment.id)
   }
   const pickRow = (comment: ShownComment) => (comment.id === openCommentId ? closeComment() : openFromPanel(comment))
-  useStepKeys({ comments: listed, openCommentId, openFromPanel, isActive: answersKeysAndClicks })
-  useUnfoldedCommentDismissal(isOpenInPanel && answersKeysAndClicks, closeComment)
+  // J and K open the next and the previous comment, from the top or the bottom when none is open.
+  const stepToComment = (offset: 1 | -1) => {
+    const openIndex = listed.findIndex(({ id }) => id === openCommentId)
+    const fromIndex = openIndex !== -1 ? openIndex : offset === 1 ? -1 : listed.length
+    openFromPanel(listed[(fromIndex + offset + listed.length) % listed.length])
+  }
+  const canStepThroughComments = answersKeysAndClicks && listed.length > 0
+  useKeys({ j: () => stepToComment(1), k: () => stepToComment(-1) }, canStepThroughComments)
+  // Esc, or a click away from the panel and the pins, closes a comment unfolded in the panel, as it does a card.
+  const isUnfoldedCommentDismissable = isOpenInPanel && answersKeysAndClicks
+  useDismissal(isOnCommentControls, isUnfoldedCommentDismissable ? closeComment : undefined)
   useOpenCommentShownInPanel(isShown ? openCommentId : null)
   if (!isShown) return null
 
@@ -198,7 +213,7 @@ function CommentRow(props: {
   const replyCount = comment.messages.length - 1
   const lastMessage = comment.messages[comment.messages.length - 1]
   const agentAnswer = isYourTurn(comment) && lastMessage.from === 'agent' ? lastMessage.text : null
-  const replies = replyCount === 0 ? null : replyCount === 1 ? '1 reply' : `${replyCount} replies`
+  const replies = replyCount === 0 ? null : countOf(replyCount, 'reply', 'replies')
   const meta = [ROW_STATUS_WORDS[comment.status], formatTimeAgo(lastMessage.at, now), replies]
   const isResolved = comment.status === 'done'
   const className = ['comment-row', isResolved && 'resolved', isOpen && 'open'].filter(Boolean).join(' ')
@@ -297,53 +312,9 @@ function placeOnPage(project: ProjectData, page: Page, comment: ShownComment): s
   return labels.length > 0 ? labels.join(' › ') : 'Whole page'
 }
 
-// J and K open the next and the previous comment in the panel, from the top or the bottom when none is open.
-function useStepKeys(props: {
-  comments: ShownComment[]
-  openCommentId: string | null
-  openFromPanel: (comment: ShownComment) => void
-  isActive: boolean
-}): void {
-  const latestProps = useRef(props)
-  latestProps.current = props
-  const { isActive } = props
-  useEffect(() => {
-    if (!isActive) return
-    const answerKey = (event: KeyboardEvent) => {
-      const offset = event.key === 'j' ? 1 : event.key === 'k' ? -1 : 0
-      const hasModifier = event.metaKey || event.ctrlKey || event.altKey
-      const { comments, openCommentId, openFromPanel } = latestProps.current
-      if (offset === 0 || hasModifier || isTypingIn(event.target) || comments.length === 0) return
-      event.preventDefault()
-      const openIndex = comments.findIndex(({ id }) => id === openCommentId)
-      const fromIndex = openIndex !== -1 ? openIndex : offset === 1 ? -1 : comments.length
-      openFromPanel(comments[(fromIndex + offset + comments.length) % comments.length])
-    }
-    window.addEventListener('keydown', answerKey)
-    return () => window.removeEventListener('keydown', answerKey)
-  }, [isActive])
-}
-
-// Esc, or a click away from the panel and the pins, closes a comment unfolded in the panel, as it does a card.
-function useUnfoldedCommentDismissal(isActive: boolean, closeComment: () => void): void {
-  useEffect(() => {
-    if (!isActive) return
-    const answerPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element
-      const isOnCommentThings = target.closest('[data-keeps-comment-open], .comment-pin, .comment-card') !== null
-      if (!isOnCommentThings) closeComment()
-    }
-    const answerKey = (event: KeyboardEvent) => {
-      const isEscape = event.key === 'Escape' && !event.defaultPrevented
-      if (isEscape && !isTypingIn(event.target)) closeComment()
-    }
-    document.addEventListener('pointerdown', answerPointerDown)
-    document.addEventListener('keydown', answerKey)
-    return () => {
-      document.removeEventListener('pointerdown', answerPointerDown)
-      document.removeEventListener('keydown', answerKey)
-    }
-  }, [isActive, closeComment])
+// The panel, the Comments button, pins and cards.
+function isOnCommentControls(target: Element): boolean {
+  return target.closest('[data-keeps-comment-open], .comment-pin, .comment-card') !== null
 }
 
 // A comment opened from its pin on the wall comes into sight in the panel too. While the panel has the focus, the

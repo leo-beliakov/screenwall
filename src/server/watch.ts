@@ -3,11 +3,17 @@ import type { FSWatcher } from 'node:fs'
 import path from 'node:path'
 import { PICTURES_FOLDER_NAME } from './projects.ts'
 
-// Watches a project's pictures folder and calls back once changes settle. Only the top four levels matter: pages,
-// sub-pages, groups, and the pictures and notes in them.
+// Watches a project's pictures folder and its comments folder, and calls back once changes settle. In the pictures
+// folder only the top four levels matter: pages, sub-pages, groups, and the pictures and notes in them.
 
 /** Stops watching when closed. */
 export type FolderWatcher = { close(): void }
+
+/** A folder to watch, and which of the names it reports changes to count. */
+type Watch = { folder: string; recursive: boolean; counts(fileName: string | null): boolean }
+
+/** The folder whose changes matter, as things are on disk now, and the watches that see them. */
+type WatchPlan = { folder: string; watches: Watch[] }
 
 const SETTLE_DELAY_MS = 300
 const WATCHED_LEVELS = 4
@@ -15,6 +21,28 @@ const MISSING_FOLDER_CHECK_MS = 2_000
 
 /** Calls onChange about 300 ms after the last change, also when a `screenwall` folder appears or goes away. */
 export function watchProjectFolder(openedFolder: string, onChange: () => void): FolderWatcher {
+  return watchUntilClosed(() => planPicturesFolderWatches(openedFolder), onChange)
+}
+
+/** Calls onChange about 300 ms after a comment file changes, also when the comments folder appears or goes away. */
+export function watchCommentsFolder(commentsFolder: string, onChange: () => void): FolderWatcher {
+  const watches = [{ folder: commentsFolder, recursive: false, counts: () => true }]
+  return watchUntilClosed(() => ({ folder: commentsFolder, watches }), onChange)
+}
+
+// While the opened folder has a `screenwall` folder, that's the pictures folder, and the opened folder is watched too,
+// for it coming or going.
+function planPicturesFolderWatches(openedFolder: string): WatchPlan {
+  const picturesFolder = findPicturesFolderNow(openedFolder)
+  const isPicturesFolderInside = picturesFolder !== openedFolder
+  const comingOrGoing = { folder: openedFolder, recursive: false, counts: isPicturesFolderName }
+  const topLevels = { folder: picturesFolder, recursive: true, counts: isWithinWatchedLevels }
+  return { folder: picturesFolder, watches: isPicturesFolderInside ? [comingOrGoing, topLevels] : [topLevels] }
+}
+
+// Starts over on the folder planned now whenever the watched one moves or is replaced. While the folder is missing,
+// there's nothing to watch, so it looks again every couple of seconds.
+function watchUntilClosed(planWatches: () => WatchPlan, onChange: () => void): FolderWatcher {
   let watchers: FSWatcher[] = []
   let watchedFolderIdentity: string | null = null
   let settleTimer: NodeJS.Timeout | undefined
@@ -32,29 +60,20 @@ export function watchProjectFolder(openedFolder: string, onChange: () => void): 
 
   function startWatching(): void {
     stopWatching()
-    const picturesFolder = findPicturesFolderNow(openedFolder)
-    watchedFolderIdentity = folderIdentity(picturesFolder)
+    const plan = planWatches()
+    watchedFolderIdentity = folderIdentity(plan.folder)
     if (watchedFolderIdentity === null) return checkAgainLater()
     try {
-      if (picturesFolder !== openedFolder) watchers.push(watchForPicturesFolderComingOrGoing())
-      watchers.push(watchTopLevels(picturesFolder))
+      for (const plannedWatch of plan.watches) watchers.push(startWatch(plannedWatch))
     } catch {
       stopWatching()
       checkAgainLater()
     }
   }
 
-  function watchTopLevels(picturesFolder: string): FSWatcher {
-    const watcher = watch(picturesFolder, { recursive: true }, (_event, fileName) => {
-      if (isWithinWatchedLevels(fileName)) changeHappened()
-    })
-    watcher.on('error', changeHappened)
-    return watcher
-  }
-
-  function watchForPicturesFolderComingOrGoing(): FSWatcher {
-    const watcher = watch(openedFolder, (_event, fileName) => {
-      if (fileName === null || fileName === PICTURES_FOLDER_NAME) changeHappened()
+  function startWatch({ folder, recursive, counts }: Watch): FSWatcher {
+    const watcher = watch(folder, { recursive }, (_event, fileName) => {
+      if (counts(fileName)) changeHappened()
     })
     watcher.on('error', changeHappened)
     return watcher
@@ -66,19 +85,17 @@ export function watchProjectFolder(openedFolder: string, onChange: () => void): 
   }
 
   function changesSettled(): void {
-    const picturesFolderNow = findPicturesFolderNow(openedFolder)
-    const picturesFolderMovedOrReplaced = folderIdentity(picturesFolderNow) !== watchedFolderIdentity
-    if (picturesFolderMovedOrReplaced) startWatching()
+    const folderMovedOrReplaced = folderIdentity(planWatches().folder) !== watchedFolderIdentity
+    if (folderMovedOrReplaced) startWatching()
     onChange()
   }
 
-  // The folder is missing, so there's nothing to watch: look again every couple of seconds.
   function checkAgainLater(): void {
     clearTimeout(retryTimer)
     retryTimer = setTimeout(() => {
       startWatching()
-      const folderIsBack = watchedFolderIdentity !== null
-      if (folderIsBack) onChange()
+      const folderIsThere = watchedFolderIdentity !== null
+      if (folderIsThere) onChange()
     }, MISSING_FOLDER_CHECK_MS)
   }
 
@@ -88,56 +105,9 @@ export function watchProjectFolder(openedFolder: string, onChange: () => void): 
   }
 }
 
-/** Calls onChange about 300 ms after a comment file changes, also when the comments folder appears or goes away. */
-export function watchCommentsFolder(commentsFolder: string, onChange: () => void): FolderWatcher {
-  let watcher: FSWatcher | null = null
-  let watchedFolderIdentity: string | null = null
-  let settleTimer: NodeJS.Timeout | undefined
-  let retryTimer: NodeJS.Timeout | undefined
-
-  startWatching()
-
-  return {
-    close() {
-      clearTimeout(settleTimer)
-      clearTimeout(retryTimer)
-      watcher?.close()
-    },
-  }
-
-  function startWatching(): void {
-    watcher?.close()
-    watcher = null
-    watchedFolderIdentity = folderIdentity(commentsFolder)
-    if (watchedFolderIdentity === null) return checkAgainLater()
-    try {
-      watcher = watch(commentsFolder, changeHappened)
-      watcher.on('error', changeHappened)
-    } catch {
-      checkAgainLater()
-    }
-  }
-
-  function changeHappened(): void {
-    clearTimeout(settleTimer)
-    settleTimer = setTimeout(changesSettled, SETTLE_DELAY_MS)
-  }
-
-  function changesSettled(): void {
-    const folderMovedOrReplaced = folderIdentity(commentsFolder) !== watchedFolderIdentity
-    if (folderMovedOrReplaced) startWatching()
-    onChange()
-  }
-
-  // Until the first comment, there's no folder to watch: look again every couple of seconds.
-  function checkAgainLater(): void {
-    clearTimeout(retryTimer)
-    retryTimer = setTimeout(() => {
-      startWatching()
-      const folderAppeared = watchedFolderIdentity !== null
-      if (folderAppeared) onChange()
-    }, MISSING_FOLDER_CHECK_MS)
-  }
+// The opened folder's own watcher names what changed right inside it, or nothing when it can't tell.
+function isPicturesFolderName(fileName: string | null): boolean {
+  return fileName === null || fileName === PICTURES_FOLDER_NAME
 }
 
 function isWithinWatchedLevels(fileName: string | null): boolean {

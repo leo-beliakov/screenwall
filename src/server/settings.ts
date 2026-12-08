@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { makeSlugsUnique } from './names.ts'
+import { DEFAULT_PICTURE_SIZE, MAX_PICTURE_SIZE, MIN_PICTURE_SIZE } from './pictureSizeRange.ts'
 
 // Screenwall's settings file: recent projects, and each project's picture size, whether its comments are off and
 // which of its pages are folded.
@@ -31,9 +32,6 @@ export type SettingsStore = {
 
 type SettingsFile = { recentProjects: RecentProject[] }
 
-export const DEFAULT_PICTURE_SIZE = 25
-export const MIN_PICTURE_SIZE = 5
-export const MAX_PICTURE_SIZE = 100
 // Screenwall's own routes start with this, so no project may take it as its address.
 const RESERVED_SLUGS = ['_screenwall']
 
@@ -123,7 +121,7 @@ export function createSettingsStore(filePath: string): SettingsStore {
   }
 }
 
-export function clampPictureSize(size: number): number {
+function clampPictureSize(size: number): number {
   if (!Number.isFinite(size)) return DEFAULT_PICTURE_SIZE
   return Math.min(MAX_PICTURE_SIZE, Math.max(MIN_PICTURE_SIZE, Math.round(size)))
 }

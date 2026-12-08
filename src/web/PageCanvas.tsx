@@ -3,17 +3,15 @@ import type { RefObject } from 'react'
 import { compareNames } from '../server/names.ts'
 import { pictureFileAddress, startComment } from './api.ts'
 import type { CommentTarget, Group, Page, Picture, ProjectData } from './api.ts'
+import { CommentCard, NewCommentCard } from './CommentCard.tsx'
 import {
   CommentButton,
   commentAnchorSelector,
-  CommentCard,
   CommentCount,
-  FloatingCard,
-  NewCommentCard,
   PicturePins,
   pinSelector,
   PinsBesideName,
-} from './Comments.tsx'
+} from './CommentPins.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import {
   commentsAnywhereOnPage,
@@ -23,12 +21,15 @@ import {
   commentsWithPins,
   countOpenComments,
 } from './commentsOnWall.ts'
+import { FloatingCard } from './FloatingCard.tsx'
 import { Link } from './Link.tsx'
 import { Note } from './Note.tsx'
-import { addressOf, isPlainLeftClick, navigate } from './router.ts'
+import { sizeOfPicture } from './pictures.ts'
+import { addressOf } from './router.ts'
 import { fullLabelOf, parentOf, subPagesOf } from './subPages.ts'
 import { formatTimeAgo } from './time.ts'
 import { useNow } from './useNow.ts'
+import { countOf } from './words.ts'
 
 // The canvas: the page's name, time and note, then one row of pictures per group, a row for each sub-page among
 // them, the loose pictures and the skipped line. It scrolls down; each row scrolls sideways on its own, so scrolling
@@ -187,18 +188,9 @@ function PictureTile(props: { project: ProjectData; page: Page; group: Group | n
   const commentsOnScreen = useCommentsOnScreen()
   const commentsHere = commentsOnPicture(project.comments, page, group, picture)
   const pinnedComments = commentsWithPins(commentsHere, commentsOnScreen)
-  const address = pictureAddress(project, page, group, picture)
 
   return (
-    <a
-      className="picture"
-      href={address}
-      onClick={(event) => {
-        if (!isPlainLeftClick(event)) return
-        event.preventDefault()
-        navigate(address, { state: { openedFromPage: true } })
-      }}
-    >
+    <Link to={pictureAddress(project, page, group, picture)} className="picture" state={{ openedFromPage: true }}>
       <span className="picture-label" title={picture.label}>
         {picture.label}
       </span>
@@ -206,7 +198,7 @@ function PictureTile(props: { project: ProjectData; page: Page; group: Group | n
         <ScaledPicture project={project} picture={picture} scale={scale} alt={picture.label} />
         <PicturePins comments={pinnedComments} isInsideLink />
       </span>
-    </a>
+    </Link>
   )
 }
 
@@ -247,37 +239,29 @@ function FirstPictureTile(props: { project: ProjectData; group: Group; scale: nu
   const { project, group, scale, to } = props
   const pictureCount = group.pictures.length
   return (
-    <a
-      className="picture first-picture"
-      href={to}
-      onClick={(event) => {
-        if (!isPlainLeftClick(event)) return
-        event.preventDefault()
-        navigate(to)
-      }}
-    >
+    <Link to={to} className="picture first-picture">
       <span className="picture-label" title={`${group.label}: ${countOf(pictureCount, 'picture')}`}>
         {group.label} · {pictureCount}
       </span>
       <span className="picture-frame">
         <ScaledPicture project={project} picture={group.pictures[0]} scale={scale} alt={group.label} />
       </span>
-    </a>
+    </Link>
   )
 }
 
 // A picture at the canvas's scale. One whose size isn't known is zoomed instead, once it loads.
 function ScaledPicture(props: { project: ProjectData; picture: Picture; scale: number; alt: string }) {
   const { project, picture, scale, alt } = props
-  const isSizeKnown = picture.width !== null && picture.height !== null
-  const width = isSizeKnown ? Math.max(1, Math.round((picture.width as number) * scale)) : undefined
-  const height = isSizeKnown ? Math.max(1, Math.round((picture.height as number) * scale)) : undefined
+  const size = sizeOfPicture(picture)
+  const width = size ? Math.max(1, Math.round(size.width * scale)) : undefined
+  const height = size ? Math.max(1, Math.round(size.height * scale)) : undefined
   return (
     <img
       src={pictureFileAddress(project.slug, picture)}
       width={width}
       height={height}
-      style={isSizeKnown ? undefined : { zoom: scale }}
+      style={size ? undefined : { zoom: scale }}
       alt={alt}
       loading="lazy"
       decoding="async"
@@ -300,10 +284,6 @@ function folderNameOf(row: RowOnPage): string {
 function describeSizeOf(subPage: Page): string {
   const pictureCount = subPage.groups.reduce((count, group) => count + group.pictures.length, 0)
   return `${countOf(subPage.groups.length, 'row')} · ${countOf(pictureCount, 'picture')}`
-}
-
-function countOf(count: number, thing: string): string {
-  return count === 1 ? `1 ${thing}` : `${count} ${thing}s`
 }
 
 // Any comment on this page opens its card here, beside its pin, except a picture's while the picture is open large,

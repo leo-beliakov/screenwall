@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { formatTimeAgo } from '../web/time.ts'
+import { countOf } from '../web/words.ts'
 import {
   APP_FOLDER_NAME,
   CommentError,
@@ -14,7 +15,7 @@ import {
 import type { CommentMessage, CommentSpot, CommentStore, FoundTarget, StoredComment } from './comments.ts'
 import type { ImageSize } from './imageSize.ts'
 import { labelFromName, slugFromName } from './names.ts'
-import { displayPath, findPicturesFolder, isFolder, PICTURES_FOLDER_NAME } from './projects.ts'
+import { displayPath, findPicturesFolder, isFolder, isPicturesFolderItself, PICTURES_FOLDER_NAME } from './projects.ts'
 import { isPictureFileName, readPicturesFolder } from './readFolder.ts'
 import type { Page } from './readFolder.ts'
 
@@ -86,7 +87,7 @@ async function readWall(workingFolder: string): Promise<Wall | null> {
 async function findAppFolder(workingFolder: string): Promise<string | null> {
   for (let folder = workingFolder; ; folder = path.dirname(folder)) {
     if (await isFolder(path.join(folder, APP_FOLDER_NAME))) return folder
-    if (path.basename(folder).toLowerCase() === PICTURES_FOLDER_NAME) return path.dirname(folder)
+    if (isPicturesFolderItself(folder)) return path.dirname(folder)
     if (await isFolder(path.join(folder, PICTURES_FOLDER_NAME))) return folder
     const isTopFolder = path.dirname(folder) === folder
     if (isTopFolder) return null
@@ -291,8 +292,4 @@ function isAtAddress(comment: StoredComment, address: Address): boolean {
 function refuseWithUsage(context: CommandContext): number {
   context.printError(COMMENTS_USAGE)
   return 1
-}
-
-function countOf(count: number, thing: string): string {
-  return `${count} ${thing}${count === 1 ? '' : 's'}`
 }
