@@ -210,6 +210,8 @@ you ask it to, like "address the Screenwall comments".
 - On a picture: open it large, press Comment, click the spot the comment is about, type and send it with the paper
   plane in the box, or Enter. The pin stays on that spot.
 - On a group or a page: press the Comment button next to its name.
+- Cancel or Esc drops a new comment, and so does a click anywhere else while nothing is typed in it. Once something
+  is, a click elsewhere leaves the card open, so a stray click can't lose it.
 - Only you start comments; agents answer them.
 - Every action has a button. In the large view, C starts a pin, Esc cancels, Enter sends and Shift+Enter starts a new
   line.

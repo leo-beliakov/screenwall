@@ -37,9 +37,12 @@ type PointOnPicture = { clientX: number; clientY: number; shareAcross: number; s
 type NewPictureComment = {
   isPlacingPin: boolean
   draftSpot: CommentSpot | null
+  /** True until something is typed in the comment. */
+  isDraftEmpty: boolean
   isWriting: boolean
   start(): void
   placePin(spot: CommentSpot): void
+  noteText(text: string): void
   cancel(): void
   send(text: string): Promise<void>
 }
@@ -86,12 +89,16 @@ export function LargeView(props: {
     playClosing(view, pictureRef.current, tile).then(() => goBackToPage(project, page))
   }
   // A click outside the picture closes the large view, and one on the picture closes an open card. While a comment is
-  // being written, only its own Cancel and Esc drop it.
+  // being written, a click outside its card drops it until something is typed, and does nothing else.
   const answerClick = (event: React.MouseEvent) => {
     const target = event.target as Element
     const isOnCardOrButton = target.closest('.comment-card, button, .comment-pin') !== null
     const isOnPicture = target.closest('.large-picture') !== null
-    if (isOnCardOrButton || newComment.draftSpot !== null) return
+    if (isOnCardOrButton) return
+    if (newComment.draftSpot !== null) {
+      if (newComment.isDraftEmpty) newComment.cancel()
+      return
+    }
     if (newComment.isPlacingPin) {
       if (!isOnPicture) newComment.cancel()
       return
@@ -189,6 +196,7 @@ export function LargeView(props: {
           className="large-chrome"
           onSend={newComment.send}
           onCancel={newComment.cancel}
+          onTextChange={newComment.noteText}
         />
       )}
     </div>
@@ -231,6 +239,7 @@ function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPic
   const { openCommentId, commentsHidden, closeComment, openCommentHere, reloadProject } = useCommentsOnScreen()
   const [isPlacingPin, setIsPlacingPin] = useState(false)
   const [draftSpot, setDraftSpot] = useState<CommentSpot | null>(null)
+  const [isDraftEmpty, setIsDraftEmpty] = useState(true)
   const picturePath = shown?.picture.path ?? null
 
   // A comment being written belongs to the picture it was started on.
@@ -245,10 +254,13 @@ function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPic
     setDraftSpot(null)
     setIsPlacingPin(true)
   }
+  // Every comment starts with an empty box.
   const placePin = (spot: CommentSpot) => {
     setIsPlacingPin(false)
     setDraftSpot(spot)
+    setIsDraftEmpty(true)
   }
+  const noteText = (text: string) => setIsDraftEmpty(text.trim() === '')
   const cancel = () => {
     setIsPlacingPin(false)
     setDraftSpot(null)
@@ -262,7 +274,7 @@ function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPic
     openCommentHere(id)
   }
   const isWriting = isPlacingPin || draftSpot !== null
-  return { isPlacingPin, draftSpot, isWriting, start, placePin, cancel, send }
+  return { isPlacingPin, draftSpot, isDraftEmpty, isWriting, start, placePin, noteText, cancel, send }
 }
 
 // The picture on its stage, which fills the window and scrolls whenever the picture is bigger than its room. The

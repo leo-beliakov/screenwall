@@ -32,11 +32,12 @@ export function FloatingCard(props: {
 }) {
   const cardRef = useRef<HTMLDivElement>(null)
   const position = useFloatingPosition(cardRef, props.anchorSelector)
-  // A click on a pin opens that pin's card instead, and one in the comments panel or on the Comments button leaves
-  // the card open.
+  // A click on a pin opens that pin's card instead, and one on the card's own button, in the comments panel or on the
+  // Comments button leaves the card open.
   const isOnCardOrCommentControls = (target: Element) => {
     const isInsideCard = cardRef.current?.contains(target) ?? false
-    return isInsideCard || target.closest('.comment-pin, [data-keeps-comment-open]') !== null
+    const commentControls = `.comment-pin, [data-keeps-comment-open], ${props.anchorSelector}`
+    return isInsideCard || target.closest(commentControls) !== null
   }
   useDismissal(isOnCardOrCommentControls, props.onDismiss)
   const className = ['comment-card', 'floating', props.className].filter(Boolean).join(' ')

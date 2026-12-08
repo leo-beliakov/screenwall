@@ -80,6 +80,7 @@ export function PageCanvas(props: {
     setNewCommentPlace(null)
     openCommentHere(id)
   }
+  const dropNewComment = () => setNewCommentPlace(null)
 
   return (
     <main className="canvas" ref={canvasRef} data-card-open={openCardComment ? '' : undefined}>
@@ -152,7 +153,8 @@ export function PageCanvas(props: {
           anchorSelector={commentAnchorSelector(newCommentPlace.anchorId)}
           title={newCommentPlace.title}
           onSend={sendNewComment}
-          onCancel={() => setNewCommentPlace(null)}
+          onCancel={dropNewComment}
+          onDismiss={dropNewComment}
         />
       )}
     </main>

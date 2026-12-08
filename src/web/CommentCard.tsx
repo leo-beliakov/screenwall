@@ -28,16 +28,32 @@ const RESOLVED_NOTE_MS = 8_000
 const THUMBNAIL_WIDTH = 132
 const THUMBNAIL_HEIGHT = 220
 
-/** The card a new comment is written in, beside its spot or Comment button. Send keeps it; Cancel or Esc drops it. */
+/**
+ * The card a new comment is written in, beside its spot or Comment button. Send keeps it; Cancel or Esc drops it, and
+ * so does a click outside it until something is typed, so a stray click can't lose what you wrote.
+ */
 export function NewCommentCard(props: {
   anchorSelector: string
   title: string
   className?: string
   onSend: (text: string) => Promise<void>
   onCancel: () => void
+  /** Called on a click outside the card or on Esc while nothing is typed; without it, the holder answers both. */
+  onDismiss?: () => void
+  /** Told what's typed as it changes, for a holder that answers clicks outside the card itself. */
+  onTextChange?: (text: string) => void
 }) {
+  const [isEmpty, setIsEmpty] = useState(true)
+  const noteText = (text: string) => {
+    setIsEmpty(text.trim() === '')
+    props.onTextChange?.(text)
+  }
   return (
-    <FloatingCard anchorSelector={props.anchorSelector} className={props.className}>
+    <FloatingCard
+      anchorSelector={props.anchorSelector}
+      className={props.className}
+      onDismiss={isEmpty ? props.onDismiss : undefined}
+    >
       <div className="comment-card-body">
         <div className="comment-card-heading">
           <p className="comment-card-target">{props.title}</p>
@@ -49,6 +65,7 @@ export function NewCommentCard(props: {
           action="send"
           onSend={props.onSend}
           onCancel={props.onCancel}
+          onTextChange={noteText}
         />
       </div>
     </FloatingCard>
@@ -240,8 +257,9 @@ function MessageBox(props: {
   onSend: (text: string) => Promise<void>
   onCancel?: () => void
   onEscape?: () => void
+  onTextChange?: (text: string) => void
 }) {
-  const { onSend, onCancel } = props
+  const { onSend, onCancel, onTextChange } = props
   const onEscape = onCancel ?? props.onEscape
   const [text, setText] = useState(props.initialText ?? '')
   const [isSending, setIsSending] = useState(false)
@@ -249,13 +267,17 @@ function MessageBox(props: {
   const isEmpty = text.trim() === ''
   const actionLabel = props.action === 'save' ? 'Save' : 'Send'
 
+  const changeText = (newText: string) => {
+    setText(newText)
+    onTextChange?.(newText)
+  }
   const send = async () => {
     if (isEmpty || isSending) return
     setIsSending(true)
     setProblem(null)
     try {
       await onSend(text)
-      setText('')
+      changeText('')
     } catch (error) {
       setProblem(describeProblem(error))
     } finally {
@@ -290,7 +312,7 @@ function MessageBox(props: {
           placeholder={props.placeholder}
           autoFocus={props.autoFocus}
           rows={1}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => changeText(event.target.value)}
           onKeyDown={answerKey}
         />
         <button
