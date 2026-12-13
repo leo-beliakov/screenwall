@@ -16,7 +16,8 @@ after Screenwall, and the code that lists each page's pictures: the page's listi
 every page's listing, or know the app has neither.
 
 - **The app has one:** add the screen or state to its page's listing, with its made-up data beside the rest, and run
-  the command.
+  the command for only the pages or groups you changed, as its README says. Other sessions may be drawing in the same
+  checkout at the same time.
 - **It has none:** set one up, as below.
 
 ### Setting one up
@@ -24,7 +25,7 @@ every page's listing, or know the app has neither.
 Two apps on this Mac already do it. Read the Screenwall section of their READMEs, and the code it names, first:
 
 - `~/StudioProjects/leo-applock-android` draws its Compose screens with Robolectric, with no emulator.
-- `~/StudioProjects/leo-applock-ios` draws its SwiftUI screens in a Simulator of its own.
+- `~/StudioProjects/leo-applock-ios` draws its SwiftUI screens in Simulators of its own, several runs at once.
 
 What both do, and a new one does too:
 
@@ -33,6 +34,9 @@ What both do, and a new one does too:
 - Each page's listing names its groups and pictures in order, with their notes. The page's note says which command
   draws it again and which file lists its pictures.
 - One command draws every page it owns and replaces each one whole, notes included. The README says how to run it.
+- Given pages or groups by their folders, the command draws and replaces only those. Several sessions may run it at
+  once in one checkout, and each run finishes without breaking another: it has a device and folders of its own, or
+  waits for the run before it.
 - The drawing code stays out of the build users get, and git ignores the `screenwall` folder.
 
 Done when one run of the command draws every screen the app's navigation can reach, each in its main states.
