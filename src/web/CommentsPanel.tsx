@@ -38,15 +38,21 @@ const ROW_STATUS_WORDS: Record<ShownComment['status'], string> = {
 const NOT_ON_WALL_NOTE =
   'What these are on was renamed or removed. Each finds it again if it comes back; resolve it if it won’t.'
 
-/** The one button for comments: pressed while the panel and the pins show, with how many are open on the page. */
-export function CommentsToggle(props: { className: string; openComments?: OpenCommentCount }) {
-  const { className, openComments } = props
+/** Whether comments are hidden, and what shows or hides them. Hiding closes the open comment too. */
+export function useCommentsToggle(): { commentsHidden: boolean; toggleComments: () => void } {
   const { commentsHidden, setCommentsHidden, closeComment } = useCommentsOnScreen()
-  // Hiding comments closes the open one too, as there's nothing left to see it beside.
+  // There's nothing left to see an open comment beside once comments are hidden.
   const toggleComments = () => {
     if (!commentsHidden) closeComment()
     setCommentsHidden(!commentsHidden)
   }
+  return { commentsHidden, toggleComments }
+}
+
+/** The one button for comments: pressed while the panel and the pins show, with how many are open on the page. */
+export function CommentsToggle(props: { className: string; openComments?: OpenCommentCount }) {
+  const { className, openComments } = props
+  const { commentsHidden, toggleComments } = useCommentsToggle()
   return (
     <button
       type="button"

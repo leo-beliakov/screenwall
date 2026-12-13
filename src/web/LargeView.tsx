@@ -6,11 +6,9 @@ import { CommentCard, NewCommentCard } from './CommentCard.tsx'
 import { PicturePins, pinSelector } from './CommentPins.tsx'
 import { useCommentsOnScreen } from './commentsOnScreen.ts'
 import { commentsOnPicture, commentsWithPins } from './commentsOnWall.ts'
-import { CommentsToggle } from './CommentsPanel.tsx'
-import { useCopyButton } from './copyText.ts'
 import { FloatingCard } from './FloatingCard.tsx'
-import { CommentIcon } from './icons.tsx'
 import { useKeys } from './keys.ts'
+import { LargeViewDock } from './LargeViewDock.tsx'
 import { playClosing, playOpening, playStep } from './largeViewMotion.ts'
 import { keepWithinLimits, openingScale, zoomLimits } from './largeViewSize.ts'
 import type { Size, ZoomLimits } from './largeViewSize.ts'
@@ -23,9 +21,10 @@ import { parentOf } from './subPages.ts'
 
 // A picture open large over the page, as big as fits the window; a long one, like a screen that scrolls, opens at the
 // size of the others and scrolls. Pinching zooms it. The page stays visible behind a dark veil, and the picture grows
-// out of its tile as it opens and shrinks back into it as it closes, so it never looks like a page of its own. Close,
-// a click anywhere but the picture, and Esc close it; the side buttons and the arrow keys step through the page in
-// reading order. Comment, or C, starts a comment: click its spot, then type it. Its pin stays on that spot.
+// out of its tile as it opens and shrinks back into it as it closes, so it never looks like a page of its own. The
+// cross, a click anywhere but the picture or its dock, and Esc close it; the dock under the picture and the arrow keys
+// step through the page in reading order. Comment, or C, starts a comment: click its spot, then type it. Its pin stays
+// on that spot.
 
 /** The scale pinching last left a picture at. It holds for that picture only, so the next one opens at its own. */
 type PinchedZoom = { picturePath: string; scale: number }
@@ -67,7 +66,6 @@ export function LargeView(props: {
   const viewRef = useRef<HTMLDivElement>(null)
   const pictureRef = useRef<HTMLDivElement>(null)
   const isClosing = useRef(false)
-  const [copied, copy] = useCopyButton()
   const commentsOnScreen = useCommentsOnScreen()
   const { openCommentId, closeComment } = commentsOnScreen
   const newComment = useNewPictureComment(project, page, shown)
@@ -88,13 +86,14 @@ export function LargeView(props: {
     const tile = shownAddress === null ? null : findPictureTile(shownAddress)
     playClosing(view, pictureRef.current, tile).then(() => goBackToPage(project, page))
   }
-  // A click outside the picture closes the large view, and one on the picture closes an open card. While a comment is
-  // being written, a click outside its card drops it until something is typed, and does nothing else.
+  // A click outside the picture closes the large view, and one on the picture closes an open card; one on the dock does
+  // neither. While a comment is being written, a click outside its card drops it until something is typed, and does
+  // nothing else.
   const answerClick = (event: React.MouseEvent) => {
     const target = event.target as Element
-    const isOnCardOrButton = target.closest('.comment-card, button, .comment-pin') !== null
+    const isOnCardButtonOrDock = target.closest('.comment-card, button, .comment-pin, .large-dock') !== null
     const isOnPicture = target.closest('.large-picture') !== null
-    if (isOnCardOrButton) return
+    if (isOnCardButtonOrDock) return
     if (newComment.draftSpot !== null) {
       if (newComment.isDraftEmpty) newComment.cancel()
       return
@@ -159,31 +158,28 @@ export function LargeView(props: {
             <span key={position}>{part} › </span>
           ))}
           <strong>{shown?.picture.label ?? pictureSlug}</strong>
-          {shown && (
-            <span className="large-count">
-              {index + 1} of {readingOrder.length}
-            </span>
-          )}
         </p>
-        <div className="large-actions">
-          {shown && <CommentButtons newComment={newComment} />}
-          {shown && (
-            <button
-              type="button"
-              className="large-button"
-              onClick={() => copy(project.copyPathPrefix + shown.picture.path)}
-            >
-              {copied ? 'Copied' : 'Copy path'}
-            </button>
-          )}
-          <button type="button" className="large-button large-close" title="Close (Esc)" onClick={close}>
-            <CrossIcon />
-            Close
-          </button>
-        </div>
+        <button
+          type="button"
+          className="large-icon-button large-close large-tip"
+          data-tip="Close · Esc"
+          data-tip-align="end"
+          aria-label="Close"
+          onClick={close}
+        >
+          <CrossIcon />
+        </button>
       </header>
-      {previous && <StepButton direction="previous" onClick={() => stepTo(previous)} />}
-      {next && <StepButton direction="next" onClick={() => stepTo(next)} />}
+      {shown && (
+        <LargeViewDock
+          position={index + 1}
+          total={readingOrder.length}
+          stepToPrevious={previous ? () => stepTo(previous) : null}
+          stepToNext={next ? () => stepTo(next) : null}
+          newComment={newComment}
+          path={project.copyPathPrefix + shown.picture.path}
+        />
+      )}
       {openCardComment && (
         <FloatingCard anchorSelector={largePinSelector(openCardComment.id)} className="large-chrome">
           <CommentCard comment={openCardComment} onClose={closeComment} />
@@ -206,33 +202,6 @@ export function LargeView(props: {
 // The page behind shows the same pins on its tiles, so a card here looks only on the large picture for its pin.
 function largePinSelector(commentId: string): string {
   return `.large-picture ${pinSelector(commentId)}`
-}
-
-// While a pin is being placed, the header says what to do and offers Cancel instead of Comment. With comments off,
-// there's no Comment button, just the Comments button that turns them on.
-function CommentButtons({ newComment }: { newComment: NewPictureComment }) {
-  const { commentsHidden } = useCommentsOnScreen()
-  if (newComment.isPlacingPin) {
-    return (
-      <>
-        <p className="large-hint">Click the spot the comment is about</p>
-        <button type="button" className="large-button" title="Cancel (Esc)" onClick={newComment.cancel}>
-          Cancel
-        </button>
-      </>
-    )
-  }
-  return (
-    <>
-      {!newComment.isWriting && !commentsHidden && (
-        <button type="button" className="large-button" title="Comment (C)" onClick={newComment.start}>
-          <CommentIcon />
-          Comment
-        </button>
-      )}
-      <CommentsToggle className="large-button" />
-    </>
-  )
 }
 
 function useNewPictureComment(project: ProjectData, page: Page, shown: PlacedPicture | undefined): NewPictureComment {
@@ -379,29 +348,10 @@ function sizesOfPicturesIn(project: ProjectData): Size[] {
   return pictures.map((picture) => picture.size).filter((size) => size !== null)
 }
 
-function StepButton({ direction, onClick }: { direction: 'previous' | 'next'; onClick: () => void }) {
-  const label = direction === 'previous' ? 'Previous picture' : 'Next picture'
-  const shortcut = direction === 'previous' ? '←' : '→'
-  const chevron = direction === 'previous' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'
-  return (
-    <button
-      type="button"
-      className={`large-step ${direction} large-chrome`}
-      aria-label={label}
-      title={`${label} (${shortcut})`}
-      onClick={onClick}
-    >
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-        <path d={chevron} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </button>
-  )
-}
-
 function CrossIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-      <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   )
 }
@@ -435,7 +385,7 @@ function useFocusOnOpen(viewRef: RefObject<HTMLDivElement | null>): void {
   }, [viewRef])
 }
 
-// The room the picture has: the stage, less the frame's margins that keep it clear of the header and the step buttons.
+// The room the picture has: the stage, less the frame's margins that keep it clear of the header and the dock.
 function useRoomForPicture(
   stageRef: RefObject<HTMLElement | null>,
   frameRef: RefObject<HTMLElement | null>,

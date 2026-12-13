@@ -177,24 +177,26 @@ per app. The folder rule is in guide.md: a folder inside a page that holds only 
 ### Large view
 
 - Clicking a picture opens it large over the page, as big as fits the window, with its label, group and page above it
-  (a sub-page's page too), and where it is on the page, like "3 of 12".
+  (a sub-page's page too). A dock under the picture holds the rest: the arrows that step, with where it is on the page
+  between them, like "3 of 12", then Comment, an eye that shows and hides comments, and Copy path. Their tooltips name
+  the keys.
 - A long picture, like a screen that scrolls drawn whole, would be too small to read if all of it had to fit. It opens
   at the size the project's other pictures of its width open at, and scrolls down, by trackpad or with the keys that
   scroll. "Long" means all of it would show at less than three quarters of that size; a picture only a little longer
   than the others still shows whole.
 - Pinching zooms the open picture around the point under your fingers: out until all of it is in sight, in until it's
-  at 100% of its own size. Bigger than the window, it scrolls both ways, and stops short of the header and the side
-  buttons. Stepping to another picture starts that one at its opening size, from its top.
+  at 100% of its own size. Bigger than the window, it scrolls both ways, and stops short of the header and the dock.
+  Stepping to another picture starts that one at its opening size, from its top.
 - The page stays visible behind a dark veil, so the picture reads as lying on top of the page, not as a page of its
   own. The veil is the one dark surface in Screenwall.
 - The picture grows out of its place on the page as it opens and shrinks back into it as it closes.
-- A Close button, a click anywhere but the picture, or Esc closes it. After stepping to other pictures, closing lands
-  on the last one shown, scrolling the page to it if needed.
-- Buttons at the left and right edges, and the left and right arrow keys, step to the previous and next picture in
-  reading order: along the row, then on to the next group.
-- A "Copy path" button copies the picture's file path from the folder you opened, like
-  `screenwall/1_current/3_settings/2_password_set.png`, so an agent working in that repo can open it. When the folder
-  you opened is the pictures folder itself, it copies the full path.
+- The cross in the top right corner, a click anywhere but the picture or the dock, or Esc closes it. After stepping to
+  other pictures, closing lands on the last one shown, scrolling the page to it if needed.
+- The dock's arrows, and the left and right arrow keys, step to the previous and next picture in reading order: along
+  the row, then on to the next group. At either end of the page, its arrow is dimmed.
+- Copy path copies the picture's file path from the folder you opened, like
+  `screenwall/1_current/3_settings/2_password_set.png`, so an agent working in that repo can open it. Pointing at it
+  shows the path. When the folder you opened is the pictures folder itself, it copies the full path.
 - While a picture is open, the address includes it, so a reload keeps it open.
 - If the picture changes on disk while it's open, the large view shows the new version.
 
@@ -276,7 +278,7 @@ you ask it to, like "address the Screenwall comments".
 - Messages show markdown, like notes, and are signed "You" or "Agent".
 - A message of yours the agent hasn't answered yet shows Edit and Delete as a pencil and a trash can on its top line,
   while the pointer is on it, so a short message stays short.
-- The Comments button in the window's top right corner, also at the top of the large view, shows and hides comments.
+- The Comments button in the window's top right corner, and the eye in the large view's dock, show and hide comments.
   Hidden, there are no pins, no Comment buttons and no panel, just the screens. Screenwall remembers it for each
   project. The button shows how many of the page's comments aren't resolved.
 - While comments show, the panel lists the open page's comments: your turn first, then waiting on the agent, then

@@ -690,7 +690,8 @@ a.recent-link:hover {
 
 .large-view {
   --large-header-height: 56px;
-  --large-side-room: 92px;
+  --large-side-room: 40px;
+  --large-dock-room: 92px;
   position: fixed;
   inset: 0;
   z-index: 10;
@@ -738,18 +739,6 @@ a.recent-link:hover {
   font-weight: 600;
 }
 
-.large-count {
-  margin-left: 12px;
-  color: rgba(255, 255, 255, 0.45);
-  font-variant-numeric: tabular-nums;
-}
-
-.large-actions {
-  flex: none;
-  display: flex;
-  gap: 8px;
-}
-
 .large-button {
   display: inline-flex;
   align-items: center;
@@ -769,34 +758,91 @@ a.recent-link:hover {
   border-color: rgba(255, 255, 255, 0.6);
 }
 
-/* On the dark header, the Comments button is white while comments show. */
-.large-button[aria-pressed='true'] {
-  color: var(--text);
-  background: #fff;
-  border-color: #fff;
+/* Quiet buttons with just an icon: the arrows, the eye and Copy path in the dock, and the cross that closes. */
+.large-icon-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font: inherit;
+  color: rgba(255, 255, 255, 0.78);
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
 }
 
-.large-button[aria-pressed='true']:hover {
-  background: #e8e8e8;
+.large-icon-button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
 }
 
-/* Close is the one white button, so the way back is the first thing you see. */
+.large-icon-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+  background: transparent;
+}
+
+/* A plain cross in the corner, as in most picture viewers. */
 .large-close {
-  padding-left: 10px;
-  color: var(--text);
-  background: #fff;
-  border-color: #fff;
-  font-weight: 600;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
 }
 
-.large-close:hover {
-  background: #e6e6e6;
-  border-color: #e6e6e6;
+/* Tooltips that show sooner than the browser's own and name the keys: above the dock's buttons, below the cross. */
+.large-tip {
+  position: relative;
+}
+
+.large-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.large-tip:hover::after,
+.large-tip:focus-visible::after {
+  opacity: 1;
+  transition-delay: 0.3s;
+}
+
+.large-tip:disabled::after {
+  display: none;
+}
+
+.large-header .large-tip::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.large-tip[data-tip-align='end']::after {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 
 /* The stage fills the window, so the picture is never cut off on its flight to or from its tile. It scrolls when
    the picture is bigger than its room: a long screen, or any picture after pinching. Once the picture has scrolled
-   up past its room, or is wider than it, the stage cuts it off where the header and the step buttons begin. */
+   up past its room, or is wider than it, the stage cuts it off where the header and the side margins begin. */
 .large-stage {
   --cut-above: 0px;
   --cut-beside: 0px;
@@ -826,12 +872,12 @@ a.recent-link:hover {
   clip-path: none;
 }
 
-/* The picture and the margins of its room: below the header, clear of the step buttons at the sides. They scroll
-   with the picture, so it can be scrolled right up to the edges of its room and no further. */
+/* The picture and the margins of its room: below the header and above the dock. They scroll with the picture, so it
+   can be scrolled right up to the edges of its room and no further. */
 .large-frame {
   flex: none;
   margin: auto;
-  padding: calc(var(--large-header-height) + 8px) var(--large-side-room) 32px;
+  padding: calc(var(--large-header-height) + 8px) var(--large-side-room) var(--large-dock-room);
 }
 
 /* The picture with its pins over it. It grows from its top left corner, so the flight from its tile is a plain move
@@ -852,7 +898,7 @@ a.recent-link:hover {
 
 .large-picture.unknown-size > img {
   max-width: calc(100vw - 2 * var(--large-side-room));
-  max-height: calc(100vh - var(--large-header-height) - 40px);
+  max-height: calc(100vh - var(--large-header-height) - 8px - var(--large-dock-room));
 }
 
 /* While a new comment's spot is being chosen, a click anywhere on the picture places its pin, even on another pin, and
@@ -876,32 +922,90 @@ a.recent-link:hover {
   white-space: nowrap;
 }
 
-.large-step {
+/* The dock under the picture: the arrows with where the picture is between them, then Comment, the eye and Copy
+   path. A card opened at a pin lies over it. */
+.large-dock {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  left: 50%;
+  bottom: 24px;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 0 6px;
+  border-radius: 14px;
+  background: rgba(40, 40, 40, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  cursor: auto;
+}
+
+.large-dock-count {
+  min-width: 62px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.75);
+  font-variant-numeric: tabular-nums;
+}
+
+.large-dock-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.large-dock-comment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  font: inherit;
   color: #fff;
+  background: transparent;
+  border: none;
+  border-radius: 9px;
   cursor: pointer;
 }
 
-.large-step:hover {
-  background: rgba(255, 255, 255, 0.24);
+.large-dock-comment:hover {
+  background: rgba(255, 255, 255, 0.12);
 }
 
-.large-step.previous {
-  left: 20px;
+.large-dock-comment:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
 }
 
-.large-step.next {
-  right: 20px;
+.large-dock .large-hint {
+  padding: 0 8px 0 10px;
+}
+
+/* Once the path is copied, "Copied" shows where its tooltip was. */
+.large-copy {
+  position: relative;
+}
+
+.large-copied {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: 5;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
 }
 
 .large-missing {
@@ -1306,6 +1410,11 @@ a.recent-link:hover {
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.18),
     0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+/* While a picture is open large, the note stands just above its dock. */
+.large-view ~ .undo-note {
+  bottom: 84px;
 }
 
 .undo-note button {
