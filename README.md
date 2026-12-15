@@ -15,6 +15,8 @@ Stage 1 is built. Screenwall is a working name.
 Needs Node 24 or later, which runs the TypeScript directly.
 
 ```bash
+git clone https://github.com/leo-beliakov/screenwall.git
+cd screenwall
 npm install
 npm run build
 npm link

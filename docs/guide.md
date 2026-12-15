@@ -145,5 +145,5 @@ Use the picture's path: `screenwall/1_current/3_settings/2_password_set.png`. In
 it large, with a button that copies this path.
 
 To get pictures made for an app that has none yet, tell the agent: "Make Screenwall pictures of this app's screens.
-The folder rules are in ~/StudioProjects/screenwall/docs/guide.md." Claude Code with Screenwall's skill installed
-(`npm run skill`) needs only the first sentence.
+The folder rules are in ~/screenwall/docs/guide.md", with the path of your own Screenwall folder. Claude Code with
+Screenwall's skill installed (`npm run skill`) needs only the first sentence.

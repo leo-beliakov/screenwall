@@ -22,12 +22,13 @@ every page's listing, or know the app has neither.
 
 ### Setting one up
 
-Two apps on this Mac already do it. Read the Screenwall section of their READMEs, and the code it names, first:
+An app that already does it is the best start. If either of these is on this machine, read the Screenwall section of
+its README, and the code it names, first:
 
 - `~/StudioProjects/leo-applock-android` draws its Compose screens with Robolectric, with no emulator.
 - `~/StudioProjects/leo-applock-ios` draws its SwiftUI screens in Simulators of its own, several runs at once.
 
-What both do, and a new one does too:
+If neither is there, those ways still suit those platforms. Either way, a new one does what both do:
 
 - Every picture comes from the app's own screen code, fed made-up data on a fixed date, so a run changes a picture
   only when its screen changed. A screen that scrolls is drawn whole, as tall as its content.
@@ -50,7 +51,7 @@ options are groups, as in the guide's example.
 ## Look at the result
 
 From the repo's root, run `screenwall . --no-open` in the background. It prints the project's address, such as
-`http://localhost:4100/leo-applock-android`; a page's address adds its folder name without the number, such as
+`http://localhost:4100/my-app`; a page's address adds its folder name without the number, such as
 `/current`. If Screenwall is already running, for example from the Mac app, the command opens the project there,
 prints the address and exits. If that one runs older code, the command takes its place, and its tabs reload. Open the
 address within 2 minutes: Screenwall stops by itself once no tab has it open, so run the command again before each
