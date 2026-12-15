@@ -381,10 +381,12 @@ you ask it to, like "address the Screenwall comments".
   `.screenwall/comments/pictures/`, by names made of their content's hash.
 - **Stopping:** the page checks in every 30 seconds, also from a background tab, and says goodbye on `pagehide`, sent
   with `keepalive` so it outlives the page. The command's Screenwall stops 5 seconds after the last goodbye, time
-  enough for a reloaded page to check in again. A tab quiet for 2 minutes counts as closed, since a browser may slow a
-  background tab to once a minute, put it to sleep, or close it without a goodbye. A new Screenwall waits 2 minutes
-  for its first tab, and the command restarts that wait when it reuses a running one. The waits stand still while the
-  Mac sleeps. `npm run dev` never stops by itself. The rules are in `src/server/openTabs.ts`, covered by tests.
+  enough for a reloaded page to check in again. A tab quiet for 10 minutes counts as closed, since a browser may slow
+  a background tab to once a minute, put it to sleep, or close it without a goodbye. A new Screenwall waits 2 minutes
+  for its first tab, and the command restarts that wait when it reuses a running one. Node's timers keep counting
+  while the Mac sleeps, when no tab can check in, so each wait runs in short steps and starts over when a step ends
+  long after it should have (`src/server/awakeTimer.ts`). `npm run dev` never stops by itself. The rules are in
+  `src/server/openTabs.ts`, covered by tests.
 - **Port:** 4100. If a Screenwall running this code is already there, reuse it; if one running other code is, take
   its place there; if something else is, take the next free port.
 - **Updates:** a running Screenwall hands out the page it read as it started, never one built since, so its page

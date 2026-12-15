@@ -1,6 +1,10 @@
 // Screenwall stops by itself once no tab has it open, so it never runs forgotten, on old code, for days. Each tab
 // checks in while it's open, also in the background, and says goodbye as it closes. A tab that goes quiet for a while,
-// like one the browser put to sleep, counts as closed.
+// like one the browser put to sleep, counts as closed. Time the computer sleeps doesn't count as quiet: every wait
+// starts over when it wakes.
+
+import { startAwakeTimer } from './awakeTimer.ts'
+import type { AwakeTimer } from './awakeTimer.ts'
 
 /** How long Screenwall waits before it stops: after the last tab closes, for a quiet tab, and for a first tab. */
 export type TabWaits = { afterLastTabClosedMs: number; quietTabMs: number; firstTabMs: number }
@@ -15,13 +19,14 @@ export type OpenTabs = {
 }
 
 // A reload says goodbye a moment before the new page checks in. A background tab may only get to check in once a
-// minute. A tab the command opens can take a while, when the browser has to start first.
-export const DEFAULT_TAB_WAITS: TabWaits = { afterLastTabClosedMs: 5_000, quietTabMs: 120_000, firstTabMs: 120_000 }
+// minute, and may miss a few while the browser is busy or just back from sleep, so a quiet tab gets ten. A tab the
+// command opens can take a while, when the browser has to start first.
+export const DEFAULT_TAB_WAITS: TabWaits = { afterLastTabClosedMs: 5_000, quietTabMs: 600_000, firstTabMs: 120_000 }
 
 /** Starts waiting for a first tab straight away. */
 export function watchOpenTabs(onNoTabOpen: () => void, waits: TabWaits = DEFAULT_TAB_WAITS): OpenTabs {
-  const quietTimers = new Map<string, NodeJS.Timeout>()
-  let stopTimer: NodeJS.Timeout | undefined
+  const quietTimers = new Map<string, AwakeTimer>()
+  let stopTimer: AwakeTimer | undefined
   stopAfter(waits.firstTabMs)
 
   return {
@@ -29,9 +34,9 @@ export function watchOpenTabs(onNoTabOpen: () => void, waits: TabWaits = DEFAULT
       if (!isAnyTabOpen()) stopAfter(waits.firstTabMs)
     },
     tabCheckedIn(tabId) {
-      clearTimeout(stopTimer)
-      clearTimeout(quietTimers.get(tabId))
-      quietTimers.set(tabId, setTimeout(() => forgetQuietTab(tabId), waits.quietTabMs))
+      stopTimer?.stop()
+      quietTimers.get(tabId)?.stop()
+      quietTimers.set(tabId, startAwakeTimer(() => forgetQuietTab(tabId), waits.quietTabMs))
     },
     tabClosed(tabId) {
       if (!quietTimers.has(tabId)) return
@@ -39,8 +44,8 @@ export function watchOpenTabs(onNoTabOpen: () => void, waits: TabWaits = DEFAULT
       if (!isAnyTabOpen()) stopAfter(waits.afterLastTabClosedMs)
     },
     stopWatching() {
-      clearTimeout(stopTimer)
-      quietTimers.forEach((timer) => clearTimeout(timer))
+      stopTimer?.stop()
+      quietTimers.forEach((timer) => timer.stop())
       quietTimers.clear()
     },
   }
@@ -52,7 +57,7 @@ export function watchOpenTabs(onNoTabOpen: () => void, waits: TabWaits = DEFAULT
   }
 
   function forgetTab(tabId: string): void {
-    clearTimeout(quietTimers.get(tabId))
+    quietTimers.get(tabId)?.stop()
     quietTimers.delete(tabId)
   }
 
@@ -61,7 +66,7 @@ export function watchOpenTabs(onNoTabOpen: () => void, waits: TabWaits = DEFAULT
   }
 
   function stopAfter(waitMs: number): void {
-    clearTimeout(stopTimer)
-    stopTimer = setTimeout(onNoTabOpen, waitMs)
+    stopTimer?.stop()
+    stopTimer = startAwakeTimer(onNoTabOpen, waitMs)
   }
 }

@@ -3,7 +3,8 @@ import type { Mock } from 'vitest'
 import { watchOpenTabs } from './openTabs.ts'
 import type { OpenTabs } from './openTabs.ts'
 
-const WAITS = { afterLastTabClosedMs: 5_000, quietTabMs: 120_000, firstTabMs: 120_000 }
+const WAITS = { afterLastTabClosedMs: 5_000, quietTabMs: 600_000, firstTabMs: 120_000 }
+const HOUR_MS = 3_600_000
 
 let tabs: OpenTabs
 let onNoTabOpen: Mock<() => void>
@@ -52,12 +53,23 @@ describe('stopping once no tab is open', () => {
     expect(onNoTabOpen).not.toHaveBeenCalled()
   })
 
-  it('counts a tab that says nothing for two minutes as closed, like one the browser put to sleep', () => {
+  it('counts a tab that says nothing for ten minutes as closed, like one the browser put to sleep', () => {
     tabs.tabCheckedIn('asleep')
 
-    vi.advanceTimersByTime(119_999)
+    vi.advanceTimersByTime(599_999)
     expect(onNoTabOpen).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
+    expect(onNoTabOpen).toHaveBeenCalledOnce()
+  })
+
+  it('keeps running when the computer wakes from a long sleep, and gives a quiet tab ten minutes again', () => {
+    tabs.tabCheckedIn('open-through-the-sleep')
+    vi.advanceTimersByTime(60_000)
+    vi.setSystemTime(Date.now() + 3 * HOUR_MS)
+
+    vi.advanceTimersByTime(599_999)
+    expect(onNoTabOpen).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(5_001)
     expect(onNoTabOpen).toHaveBeenCalledOnce()
   })
 
